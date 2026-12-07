@@ -71,7 +71,7 @@ groups in Access Studio. System Managers are never restricted.
 
 ```bash
 cd ~/frappe-bench
-bench get-app https://github.com/Nikunj7943/Utility.git --branch version-16
+bench get-app https://github.com/Nikunj7943/Cloudverce_Utility.git --branch version-16
 bench --site your.site install-app cloudverce_utility
 ```
 

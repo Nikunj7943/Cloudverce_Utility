@@ -75,10 +75,14 @@ Made by **CloudVerce**.
 
 Set these up under the app's **Pricing** tab. Suggested starting prices:
 
+Start with one low-priced plan, so people can try it easily:
+
 | Plan | Price / site / month | For |
 |---|---|---|
-| Standard | USD 10 (INR 800) | Small teams |
-| Business | USD 25 (INR 2,000) | Growing companies, and includes email support |
+| Standard | USD 5 (INR 400) | Every site, all features |
+
+Later, after about 15–20 installs and some good reviews, add a **Business** plan
+(USD 12–15) that includes email support.
 
 Under Frappe's documented payout terms, Frappe Cloud keeps the first USD 500 of the app's
 revenue, and after that you get 80%. Check the current terms on the payouts page before

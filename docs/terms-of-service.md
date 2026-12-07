@@ -19,10 +19,10 @@ cancel your plan from your Frappe Cloud dashboard.
 
 ## 3. Support
 
-- **All plans:** bug reports through
-  [GitHub Issues](https://github.com/Nikunj7943/Cloudverce_Utility/issues).
-- **Business plan:** email support on working days, with a best-effort reply within two
-  working days.
+- Bug reports and questions through
+  [GitHub Issues](https://github.com/Nikunj7943/Cloudverce_Utility/issues), answered on a
+  best-effort basis.
+- Plans with email support, if offered, say so on the Marketplace listing.
 
 Support covers the app's own features. It does not cover custom development or setting up
 your ERPNext, although these can be arranged separately with CloudVerce.

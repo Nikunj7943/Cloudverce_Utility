@@ -507,10 +507,13 @@ class AccessStudio {
 							group_name: this.current,
 							permissions: this.draft_map(),
 							expected_modified: this.data.group.modified,
-						})
+						}, "POST", { freeze: true, freeze_message: __("Saving…") })
 						.then(() => {
+							// Saved: nothing is pending any more, even before the reload finishes.
+							this.saved = this.to_sets(this.draft_map());
+							this.draft = this.to_sets(this.draft_map());
 							frappe.show_alert({ message: __("Saved. People in this group see the change on their next page load."), indicator: "green" }, 6);
-							this.reload_group();
+							return this.reload_group();
 						})
 				)
 			);
@@ -845,11 +848,18 @@ class AccessStudio {
 		const args = { group_name: this.current, preset, mode };
 		frappe.xcall(CVU + "portability.preview_preset", args).then((preview) =>
 			this.show_preview(preview, __("Save changes"), () =>
-				frappe.xcall(CVU + "portability.apply_preset", { ...args, expected_modified: this.data.group.modified }).then(() => {
-					frappe.show_alert({ message: __("Preset applied"), indicator: "green" });
-					this.tab = "access";
-					this.reload_group();
-				})
+				frappe
+					.xcall(CVU + "portability.apply_preset", { ...args, expected_modified: this.data.group.modified }, "POST", {
+						freeze: true,
+						freeze_message: __("Saving…"),
+					})
+					.then(() => {
+						frappe.show_alert({ message: __("Preset applied"), indicator: "green" });
+						this.tab = "access";
+						this.draft = {};
+						this.saved = {};
+						return this.reload_group();
+					})
 			)
 		);
 	}

@@ -31,6 +31,7 @@ function render_summary(frm) {
 	$wrap.html(`<div class="text-muted small">${__("Loading access summary…")}</div>`);
 
 	frappe.xcall("cloudverce_utility.access.permissions.get_group_summary", { group_name: frm.doc.name }).then((s) => {
+		if (s.user_info) frappe.update_user_info(s.user_info);
 		const tile = (value, label) => `
 			<div class="cvu-form-tile">
 				<div class="cvu-form-value">${value}</div>

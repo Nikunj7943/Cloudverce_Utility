@@ -15,6 +15,14 @@ can tell afterwards who changed what. CloudVerce Utility puts a **User Group** o
 Frappe's own permission system, so you can see, review, test and undo access without
 leaving the desk.
 
+![Access Studio](docs/screenshots/01-access-studio.png)
+
+| Review before saving | Check a Person |
+|---|---|
+| ![Review](docs/screenshots/02-review-before-save.png) | ![Check a Person](docs/screenshots/04-check-a-person.png) |
+| **Time-limited access** | **History** |
+| ![People](docs/screenshots/03-people-temporary-access.png) | ![History](docs/screenshots/05-history.png) |
+
 ## Features
 
 - **Access Studio** (`/app/access-studio`, also on the Apps screen): pick a group and
@@ -135,6 +143,11 @@ The app uses `pre-commit` with ruff, eslint and prettier:
 ```bash
 cd apps/cloudverce_utility && pre-commit install
 ```
+
+## Support
+
+- Questions and bug reports: [GitHub Issues](https://github.com/Nikunj7943/Cloudverce_Utility/issues)
+- [Privacy Policy](docs/privacy-policy.md) · [Terms of Service](docs/terms-of-service.md)
 
 ## License
 

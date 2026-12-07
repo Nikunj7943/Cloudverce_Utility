@@ -117,7 +117,7 @@ class AccessStudio {
 					<span class="cvu-group-text">
 						<span class="cvu-group-name">${esc(g.name)}</span>
 						<span class="cvu-group-meta">${
-							!g.is_active ? __("Disabled") : g.is_admin ? __("Full access") : __("{0} people", [g.user_count])
+							!g.is_active ? __("Disabled") : g.is_admin ? __("Full access") : (g.user_count === 1 ? __("1 person") : __("{0} people", [g.user_count]))
 						}</span>
 					</span>
 					<span class="cvu-dot ${!g.is_active ? "off" : g.is_admin ? "admin" : "on"}"></span>
@@ -204,6 +204,7 @@ class AccessStudio {
 		this.$main.html(`<div class="cvu-skeleton"></div>`);
 		return frappe.xcall(CVU + "permissions.get_group_matrix", { group_name: this.current }).then((data) => {
 			this.data = data;
+			if (data.group && data.group.user_info) frappe.update_user_info(data.group.user_info);
 			this.saved = this.to_sets(data.permissions);
 			this.draft = this.to_sets(data.permissions);
 			this.render_group();
@@ -679,6 +680,16 @@ class AccessStudio {
 			},
 			render_input: true,
 		});
+		const with_rules = (this.data.group.field_rule_doctypes || []).filter((d) => doctypes.includes(d));
+		if (with_rules.length) {
+			$(`<div class="cvu-muted cvu-help">${__("Has rules:")} ${with_rules
+				.map((d) => `<a class="cvu-chip" data-pick="${esc(d)}">${esc(__(d))}</a>`)
+				.join("")}</div>`)
+				.appendTo(this.$body.find(".cvu-field-pick"))
+				.find("[data-pick]")
+				.on("click", (e) => pick.set_value(e.currentTarget.dataset.pick));
+			pick.set_value(with_rules[0]);
+		}
 	}
 
 	load_fields(doctype) {

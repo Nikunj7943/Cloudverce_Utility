@@ -120,6 +120,14 @@ def get_group_matrix(group_name: str):
 	}
 
 
+def user_info(users):
+	"""{user: {fullname, image}} so the desk can show names instead of email addresses."""
+	if not users:
+		return {}
+	rows = frappe.get_all("User", filters={"name": ["in", list(users)]}, fields=["name", "full_name", "user_image"])
+	return {r.name: {"fullname": r.full_name or r.name, "image": r.user_image} for r in rows}
+
+
 def group_summary(group):
 	from cloudverce_utility.access import temporary
 
@@ -133,10 +141,12 @@ def group_summary(group):
 		"description": group.group_description,
 		"modified": str(group.modified),
 		"users": users,
+		"user_info": user_info(users),
 		"user_count": len(users),
 		"temporary_until": {u: str(v) for u, v in temporary.active_until(group.name).items()},
 		"doctype_count": len(audit.permission_rows_to_map(group.permissions)),
 		"field_rule_count": len(group.field_permissions or []),
+		"field_rule_doctypes": sorted({r.document_type for r in group.field_permissions or [] if r.document_type}),
 		"hidden_menu_count": len(
 			audit.hidden_labels_from_json(
 				frappe.db.get_value("Cloudverce User Group", group.name, "navigation_visibility_json")

@@ -1,4 +1,4 @@
-// Idle sign-out. Copyright (c) 2026, Nikunj Parmar. MIT License.
+// Idle sign-out. Copyright (c) 2026, CloudVerce. MIT License.
 //
 // Signs people out after a period of inactivity set per group (or a site default) in
 // Cloudverce Utility. Nothing is shown while someone is working: a small "Still there?"

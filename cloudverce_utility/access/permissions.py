@@ -103,7 +103,7 @@ def write_map(group_name, new_map, expected_modified=None, source=None):
 
 
 @frappe.whitelist()
-def get_group_matrix(group_name):
+def get_group_matrix(group_name: str):
 	"""Everything the Access Studio matrix needs for one group, in one call."""
 	check_manage_access(group_name)
 	module = _group_module()
@@ -146,14 +146,12 @@ def group_summary(group):
 
 
 @frappe.whitelist()
-def get_group_summary(group_name):
+def get_group_summary(group_name: str):
 	"""Small read-only card for the User Group form."""
-	if not frappe.has_permission("Cloudverce User Group", "read", doc=group_name):
-		frappe.throw(_("Not permitted"), frappe.PermissionError)
+	frappe.has_permission("Cloudverce User Group", "read", doc=group_name, throw=True)
 	summary = group_summary(frappe.get_doc("Cloudverce User Group", group_name))
-	summary["can_manage"] = frappe.has_permission("Cloudverce User Group", "write", doc=group_name) and (
-		"System Manager" in frappe.get_roles() or _studio_allowed()
-	)
+	can_write = frappe.has_permission("Cloudverce User Group", "write", doc=group_name, throw=False)
+	summary["can_manage"] = can_write and ("System Manager" in frappe.get_roles() or _studio_allowed())
 	return summary
 
 
@@ -169,14 +167,14 @@ def _studio_allowed():
 
 
 @frappe.whitelist()
-def preview_permission_changes(group_name, permissions):
+def preview_permission_changes(group_name: str, permissions: dict | str):
 	check_manage_access(group_name)
 	new_map, skipped = normalize_requested_map(permissions)
 	return build_preview(group_name, new_map, skipped)
 
 
 @frappe.whitelist(methods=["POST"])
-def apply_permission_changes(group_name, permissions, expected_modified=None):
+def apply_permission_changes(group_name: str, permissions: dict | str, expected_modified: str | None = None):
 	check_manage_access(group_name)
 	new_map, _skipped = normalize_requested_map(permissions)
 	group = write_map(group_name, new_map, expected_modified, source="Access Studio")
@@ -198,7 +196,7 @@ def list_groups():
 
 
 @frappe.whitelist(methods=["POST"])
-def add_users_to_group(group_name, users, valid_until=None, reason=None):
+def add_users_to_group(group_name: str, users: list | str, valid_until: str | None = None, reason: str | None = None):
 	"""Add people to a group (they keep their other groups).
 
 	With valid_until the membership is temporary and ends on its own."""
@@ -217,7 +215,7 @@ def add_users_to_group(group_name, users, valid_until=None, reason=None):
 
 
 @frappe.whitelist(methods=["POST"])
-def remove_user_from_group(group_name, user):
+def remove_user_from_group(group_name: str, user: str):
 	from cloudverce_utility.access import membership, temporary
 
 	check_manage_access(group_name)

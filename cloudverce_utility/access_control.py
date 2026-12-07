@@ -107,7 +107,9 @@ def _get_user_role_profile_refs(user):
 
 
 def _get_allowed_list_settings_doctypes(user):
-	from cloudverce_utility.cloudverce_utility.doctype.cloudverce_user_group.cloudverce_user_group import _get_managed_doctypes
+	from cloudverce_utility.cloudverce_utility.doctype.cloudverce_user_group.cloudverce_user_group import (
+		_get_managed_doctypes,
+	)
 
 	allowed = []
 	for doctype in _get_managed_doctypes():
@@ -258,5 +260,5 @@ def _get_users_assigned_to_group(group_name):
 
 
 @frappe.whitelist()
-def save_listview_settings_api(doctype, listview_settings, removed_listview_fields):
+def save_listview_settings_api(doctype: str, listview_settings: dict | str, removed_listview_fields: list | str):
 	return save_listview_settings(doctype, listview_settings, removed_listview_fields)

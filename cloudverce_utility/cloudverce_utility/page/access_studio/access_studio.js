@@ -1,5 +1,5 @@
 // Access Studio: one screen to manage who can do what.
-// Copyright (c) 2026, Nikunj Parmar. MIT License.
+// Copyright (c) 2026, CloudVerce. MIT License.
 
 const CVU = "cloudverce_utility.access.";
 const CVU_GROUP = "cloudverce_utility.cloudverce_utility.doctype.cloudverce_user_group.cloudverce_user_group.";

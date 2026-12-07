@@ -1,10 +1,17 @@
-# Cloudverce Utility
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/cloudverce-lockup-for-dark.svg">
+  <img alt="CloudVerce" src="docs/images/cloudverce-lockup-for-light.svg" height="56">
+</picture>
+
+# CloudVerce Utility
+
+*Made by [CloudVerce](https://github.com/Nikunj7943).*
 
 Group-based access control for Frappe and ERPNext, managed from one screen.
 
 Frappe's Role Permission Manager is powerful but hard to reason about: permissions are
 spread over roles, DocTypes and permission levels, changes apply instantly, and nobody
-can tell afterwards who changed what. Cloudverce Utility puts a **User Group** on top of
+can tell afterwards who changed what. CloudVerce Utility puts a **User Group** on top of
 Frappe's own permission system, so you can see, review, test and undo access without
 leaving the desk.
 
@@ -64,7 +71,7 @@ groups in Access Studio. System Managers are never restricted.
 
 ```bash
 cd ~/frappe-bench
-bench get-app https://github.com/Nikunj7943/Utility.git --branch v2-rebuild
+bench get-app https://github.com/Nikunj7943/Utility.git --branch version-16
 bench --site your.site install-app cloudverce_utility
 ```
 
@@ -131,4 +138,4 @@ cd apps/cloudverce_utility && pre-commit install
 
 ## License
 
-MIT
+MIT © 2026 CloudVerce

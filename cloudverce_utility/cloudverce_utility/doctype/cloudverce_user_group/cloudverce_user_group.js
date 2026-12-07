@@ -1,4 +1,4 @@
-// Copyright (c) 2026, Nikunj Parmar. MIT License.
+// Copyright (c) 2026, CloudVerce. MIT License.
 // The form is a simple record page: what the group is, plus a summary of its access.
 // All access editing happens in Access Studio (/app/access-studio).
 

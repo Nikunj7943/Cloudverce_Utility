@@ -16,15 +16,15 @@ SIMULATED_PTYPES = audit.PERM_NAMES
 
 
 @frappe.whitelist()
-def simulate_user(user):
+def simulate_user(user: str):
 	check_manage_access()
 	if not user or not frappe.db.exists("User", user):
 		frappe.throw(_("User {0} not found").format(user))
 
+	from cloudverce_utility.access.login_policy import get_policy
 	from cloudverce_utility.cloudverce_utility.doctype.cloudverce_user_group.cloudverce_user_group import (
 		get_permission_matrix,
 	)
-	from cloudverce_utility.access.login_policy import get_policy
 	from cloudverce_utility.navigation_visibility import get_navigation_visibility_context, get_user_groups
 
 	user_doc = frappe.db.get_value("User", user, ["name", "full_name", "enabled", "user_type"], as_dict=True)

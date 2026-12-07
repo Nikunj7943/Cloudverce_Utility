@@ -101,7 +101,7 @@ def _nav_label_for_report(doc):
 
 
 @frappe.whitelist()
-def check_route_access(route):
+def check_route_access(route: str):
 	"""Check if current user can access a given route slug (e.g. 'alert-center')."""
 	user = frappe.session.user
 	hidden = _get_hidden_labels_for_user(user)
@@ -174,7 +174,7 @@ def _check_dashboard_access(dashboard_name):
 
 
 @frappe.whitelist()
-def get_permitted_charts(dashboard_name):
+def get_permitted_charts(dashboard_name: str):
 	_check_dashboard_access(dashboard_name)
 	from frappe.desk.doctype.dashboard.dashboard import get_permitted_charts as _original
 
@@ -182,7 +182,7 @@ def get_permitted_charts(dashboard_name):
 
 
 @frappe.whitelist()
-def get_permitted_cards(dashboard_name):
+def get_permitted_cards(dashboard_name: str):
 	_check_dashboard_access(dashboard_name)
 	from frappe.desk.doctype.dashboard.dashboard import get_permitted_cards as _original
 

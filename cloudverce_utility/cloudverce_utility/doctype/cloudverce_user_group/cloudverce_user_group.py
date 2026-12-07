@@ -1,7 +1,8 @@
 import frappe
+from frappe import _
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.model.document import Document
-from frappe import _
+
 from cloudverce_utility.access import audit
 from cloudverce_utility.role_profile_sync import (
 	FRAPPE_SYSTEM_ROLES,
@@ -371,11 +372,7 @@ class CloudverceUserGroup(Document):
 		# always-on baseline doctypes (get_baseline_doctypes()).
 		managed = list(_get_managed_doctypes()) + list(get_baseline_doctypes())
 		if managed:
-			placeholders = ",".join(["%s"] * len(managed))
-			frappe.db.sql(
-				f"DELETE FROM `tabCustom DocPerm` WHERE role=%s AND parent IN ({placeholders})",
-				[role_name] + managed,
-			)
+			frappe.db.delete("Custom DocPerm", {"role": role_name, "parent": ["in", managed]})
 
 		# Remove Has Role assignments for this role from all users
 		frappe.db.sql(
@@ -507,6 +504,7 @@ def _restore_has_role_for_profile(role_name):
 	values = []
 	for user in to_restore:
 		values += [frappe.generate_hash(10), now, now, admin, admin, user, role_name]
+	# nosemgrep: frappe-sql-format-injection -- only %s placeholders / fixed column names are formatted in; values are parameters
 	frappe.db.sql(
 		f"INSERT IGNORE INTO `tabHas Role` ({col_list}) VALUES {placeholders}",
 		values,
@@ -539,7 +537,7 @@ def _ensure_protected_role_permissions(doctypes=None):
 			"permlevel": 0,
 			"role": ["in", mirror_roles],
 		},
-		fields=["parent", "role"] + list(PERM_MAP.keys()),
+		fields=["parent", "role", *list(PERM_MAP.keys())],
 	)
 
 	native_map = {
@@ -556,7 +554,7 @@ def _ensure_protected_role_permissions(doctypes=None):
 				"permlevel": 0,
 				"role": ["in", protected_roles],
 			},
-			fields=["name", "parent", "role"] + list(PERM_MAP.keys()),
+			fields=["name", "parent", "role", *list(PERM_MAP.keys())],
 		)
 	}
 
@@ -570,10 +568,7 @@ def _ensure_protected_role_permissions(doctypes=None):
 		stale_zero_rows.append(row.name)
 
 	if stale_zero_rows:
-		frappe.db.sql(
-			f"DELETE FROM `tabCustom DocPerm` WHERE name IN ({','.join(['%s'] * len(stale_zero_rows))})",
-			stale_zero_rows,
-		)
+		frappe.db.delete("Custom DocPerm", {"name": ["in", stale_zero_rows]})
 		existing_map = {
 			key: row for key, row in existing_map.items() if row.name not in set(stale_zero_rows)
 		}
@@ -606,12 +601,8 @@ def _ensure_protected_role_permissions(doctypes=None):
 		to_insert.append((row.parent, row.role, perm_vals))
 
 	if to_update:
-		set_clause = ", ".join(f"`{col}` = %s" for col in perm_cols)
-		update_sql = (
-			f"UPDATE `tabCustom DocPerm` SET {set_clause}, modified=%s, modified_by=%s WHERE name=%s"
-		)
 		for name, perm_map in to_update:
-			frappe.db.sql(update_sql, [perm_map[col] for col in perm_cols] + [now, user, name])
+			frappe.db.set_value("Custom DocPerm", name, {col: perm_map[col] for col in perm_cols})
 
 	if not to_insert and not to_update:
 		return
@@ -627,8 +618,9 @@ def _ensure_protected_role_permissions(doctypes=None):
 		values = []
 
 		for doctype, role, perm_vals in to_insert:
-			values += [frappe.generate_hash(length=10), now, now, user, user, doctype, role] + perm_vals
+			values += [frappe.generate_hash(length=10), now, now, user, user, doctype, role, *perm_vals]
 
+		# nosemgrep: frappe-sql-format-injection -- only %s placeholders / fixed column names are formatted in; values are parameters
 		frappe.db.sql(
 			f"INSERT IGNORE INTO `tabCustom DocPerm` ({col_list}) VALUES {placeholders}",
 			values,
@@ -659,10 +651,7 @@ def _purge_orphaned_custom_docperms():
 		return
 
 	names = [r.name for r in orphaned]
-	frappe.db.sql(
-		f"DELETE FROM `tabCustom DocPerm` WHERE name IN ({','.join(['%s'] * len(names))})",
-		names,
-	)
+	frappe.db.delete("Custom DocPerm", {"name": ["in", names]})
 	frappe.clear_cache(doctype="Custom DocPerm")
 
 
@@ -693,20 +682,10 @@ def _purge_orphaned_field_permlevel_property_setters():
 	ps_names = [r.name for r in orphaned]
 	orphaned_doctypes = sorted({r.doc_type for r in orphaned})
 
-	frappe.db.sql(
-		f"DELETE FROM `tabProperty Setter` WHERE name IN ({','.join(['%s'] * len(ps_names))})",
-		ps_names,
-	)
+	frappe.db.delete("Property Setter", {"name": ["in", ps_names]})
 
-	placeholders = ",".join(["%s"] * len(orphaned_doctypes))
-	frappe.db.sql(
-		f"DELETE FROM `tabCustom DocPerm` WHERE permlevel > 0 AND parent IN ({placeholders})",
-		orphaned_doctypes,
-	)
-	frappe.db.sql(
-		f"DELETE FROM `tabCloudverce User Group Field Permission` WHERE document_type IN ({placeholders})",
-		orphaned_doctypes,
-	)
+	frappe.db.delete("Custom DocPerm", {"permlevel": [">", 0], "parent": ["in", orphaned_doctypes]})
+	frappe.db.delete("Cloudverce User Group Field Permission", {"document_type": ["in", orphaned_doctypes]})
 
 	frappe.clear_cache()
 
@@ -732,7 +711,7 @@ def _describe_workspace_shortcuts(workspace_name):
 	return ", ".join(labels)
 
 
-@frappe.whitelist()
+@frappe.whitelist(methods=["POST"])
 def refresh_workspace_sidebar_preview():
 	"""On-demand refresh of every Included Workspace row's "Sidebar Shortcuts" column,
 	for the Settings form's "Refresh Sidebar Preview" button -- so an admin sees current
@@ -753,7 +732,6 @@ def refresh_workspace_sidebar_preview():
 	if changed:
 		settings.flags.ignore_permissions = True
 		settings.save(ignore_permissions=True)
-		frappe.db.commit()
 
 	return {"refreshed": changed}
 
@@ -875,7 +853,6 @@ def _sync_included_scope_tables():
 	if changed:
 		settings.flags.ignore_permissions = True
 		settings.save(ignore_permissions=True)
-		frappe.db.commit()
 
 
 def _bulk_sync_custom_docperms(role, permission_rows, force_all=False):
@@ -919,10 +896,7 @@ def _bulk_sync_custom_docperms(role, permission_rows, force_all=False):
 					deny_to_delete.append(existing_name)
 
 	if deny_to_delete:
-		frappe.db.sql(
-			f"DELETE FROM `tabCustom DocPerm` WHERE name IN ({','.join(['%s']*len(deny_to_delete))})",
-			deny_to_delete,
-		)
+		frappe.db.delete("Custom DocPerm", {"name": ["in", deny_to_delete]})
 
 	# Pass 2: build insert / update lists
 	for doctype in managed_doctypes:
@@ -945,12 +919,8 @@ def _bulk_sync_custom_docperms(role, permission_rows, force_all=False):
 			to_insert.append((doctype, perm_vals))
 
 	if to_update:
-		set_clause = ", ".join(f"`{col}` = %s" for col in perm_cols)
-		update_sql = (
-			f"UPDATE `tabCustom DocPerm` SET {set_clause}, modified=%s, modified_by=%s WHERE name=%s"
-		)
 		for name, pv in to_update:
-			frappe.db.sql(update_sql, [pv[col] for col in perm_cols] + [now, user, name])
+			frappe.db.set_value("Custom DocPerm", name, {col: pv[col] for col in perm_cols})
 
 	if to_insert:
 		col_list = (
@@ -964,6 +934,7 @@ def _bulk_sync_custom_docperms(role, permission_rows, force_all=False):
 		for doctype, pv in to_insert:
 			row_name = frappe.generate_hash(length=10)
 			values += [row_name, now, now, user, user, doctype, role] + [pv[c] for c in perm_cols]
+		# nosemgrep: frappe-sql-format-injection -- only %s placeholders / fixed column names are formatted in; values are parameters
 		frappe.db.sql(
 			f"INSERT IGNORE INTO `tabCustom DocPerm` ({col_list}) VALUES {placeholders}",
 			values,
@@ -1011,7 +982,7 @@ def _ensure_baseline_group_permissions(roles=None):
 		for r in frappe.get_all(
 			"Custom DocPerm",
 			filters={"role": ["in", roles], "parent": ["in", baseline], "permlevel": 0},
-			fields=["name", "parent", "role"] + BASELINE_PERM_COLUMNS,
+			fields=["name", "parent", "role", *BASELINE_PERM_COLUMNS],
 		)
 	}
 
@@ -1042,6 +1013,7 @@ def _ensure_baseline_group_permissions(roles=None):
 	if to_update:
 		for name, target in to_update:
 			set_clause = ", ".join(f"`{col}` = %s" for col in BASELINE_PERM_COLUMNS)
+			# nosemgrep: frappe-sql-format-injection -- only %s placeholders / fixed column names are formatted in; values are parameters
 			frappe.db.sql(
 				f"UPDATE `tabCustom DocPerm` SET {set_clause}, modified=%s, modified_by=%s WHERE name=%s",
 				[target[col] for col in BASELINE_PERM_COLUMNS] + [now, user, name],
@@ -1060,6 +1032,7 @@ def _ensure_baseline_group_permissions(roles=None):
 			row_name = frappe.generate_hash(length=10)
 			values += [row_name, now, now, user, user, doctype, role]
 			values += [target[col] for col in BASELINE_PERM_COLUMNS]
+		# nosemgrep: frappe-sql-format-injection -- only %s placeholders / fixed column names are formatted in; values are parameters
 		frappe.db.sql(
 			f"INSERT IGNORE INTO `tabCustom DocPerm` ({col_list}) VALUES {placeholders}",
 			values,
@@ -1140,6 +1113,7 @@ def _backfill_field_permlevel_grants(doctype, permlevel, read_only=False):
 	values = []
 	for role in to_insert:
 		values += [frappe.generate_hash(length=10), now, now, user, user, doctype, role, permlevel, write_val]
+	# nosemgrep: frappe-sql-format-injection -- only %s placeholders / fixed column names are formatted in; values are parameters
 	frappe.db.sql(
 		f"INSERT IGNORE INTO `tabCustom DocPerm` ({col_list}) VALUES {placeholders}",
 		values,
@@ -1202,6 +1176,7 @@ def _ensure_field_permlevel_baseline_for_role(role):
 	values = []
 	for doctype, permlevel, write_val in to_insert:
 		values += [frappe.generate_hash(length=10), now, now, user, user, doctype, role, permlevel, write_val]
+	# nosemgrep: frappe-sql-format-injection -- only %s placeholders / fixed column names are formatted in; values are parameters
 	frappe.db.sql(
 		f"INSERT IGNORE INTO `tabCustom DocPerm` ({col_list}) VALUES {placeholders}",
 		values,
@@ -1271,10 +1246,7 @@ def _sync_field_permlevel_custom_docperms(role, field_permission_rows):
 			)
 
 	if to_delete:
-		frappe.db.sql(
-			f"DELETE FROM `tabCustom DocPerm` WHERE name IN ({','.join(['%s']*len(to_delete))})",
-			to_delete,
-		)
+		frappe.db.delete("Custom DocPerm", {"name": ["in", to_delete]})
 
 	frappe.clear_cache(doctype="Custom DocPerm")
 
@@ -1360,11 +1332,10 @@ def _refresh_sidebar_shortcuts_preview_for(workspace_name):
 		row.sidebar_shortcuts = fresh
 		settings.flags.ignore_permissions = True
 		settings.save(ignore_permissions=True)
-		frappe.db.commit()
 
 
-@frappe.whitelist()
-def add_doctype_to_sidebar(doctype, workspace, label=None):
+@frappe.whitelist(methods=["POST"])
+def add_doctype_to_sidebar(doctype: str, workspace: str, label: str | None = None):
 	"""Add a DocType Link item to a real Desk left-nav sidebar ("Workspace Sidebar") from
 	inside the Cloudverce User Group form, so an admin never has to open Frappe's Workspace
 	Editor just to make one extra doctype (e.g. "Sales Invoice", curated into a custom
@@ -1385,15 +1356,14 @@ def add_doctype_to_sidebar(doctype, workspace, label=None):
 		})
 		sidebar.flags.ignore_links = True
 		sidebar.save(ignore_permissions=True)
-		frappe.db.commit()
 
 	_clear_shortcut_caches()
 	_refresh_sidebar_shortcuts_preview_for(workspace)
 	return {"matrix": get_permission_matrix(), "nav_matrix": get_navigation_visibility_matrix()}
 
 
-@frappe.whitelist()
-def remove_doctype_from_sidebar(doctype, workspace):
+@frappe.whitelist(methods=["POST"])
+def remove_doctype_from_sidebar(doctype: str, workspace: str):
 	"""Reverse of add_doctype_to_sidebar() -- removes the matching DocType Link item, same
 	no-Workspace-Editor-needed path. No-op if the item is already gone.
 	"""
@@ -1411,7 +1381,6 @@ def remove_doctype_from_sidebar(doctype, workspace):
 		sidebar.items = remaining
 		sidebar.flags.ignore_links = True
 		sidebar.save(ignore_permissions=True)
-		frappe.db.commit()
 
 	_clear_shortcut_caches()
 	_refresh_sidebar_shortcuts_preview_for(workspace)
@@ -1424,7 +1393,7 @@ def get_navigation_visibility_matrix():
 
 
 @frappe.whitelist()
-def get_navigation_visibility_config(group_name):
+def get_navigation_visibility_config(group_name: str):
 	"""Return navigation_visibility_json for a Cloudverce User Group (hidden field, not accessible via get_value)."""
 	if not group_name:
 		return ""
@@ -1433,8 +1402,8 @@ def get_navigation_visibility_config(group_name):
 	return frappe.db.get_value("Cloudverce User Group", group_name, "navigation_visibility_json") or ""
 
 
-@frappe.whitelist()
-def set_navigation_visibility(name, hidden_labels):
+@frappe.whitelist(methods=["POST"])
+def set_navigation_visibility(name: str, hidden_labels: list | str):
 	"""CAPA FIX: persist a nav-visibility toggle immediately, independent of the full doc
 	Save/before_save pipeline. Called directly from the toggle's onchange handler so a toggle
 	can never be silently reverted by an unrelated client-side save-cycle race.
@@ -1472,7 +1441,6 @@ def set_navigation_visibility(name, hidden_labels):
 	previous = frappe.db.get_value("Cloudverce User Group", name, "navigation_visibility_json")
 	frappe.db.set_value("Cloudverce User Group", name, "navigation_visibility_json", value, update_modified=True)
 	audit.log_menu_change(name, previous, value)
-	frappe.db.commit()
 
 	from cloudverce_utility.access_control import invalidate_group_bootinfo
 
@@ -1603,11 +1571,10 @@ def _sync_page_report_access_control():
 				"role": role,
 			}).insert(ignore_permissions=True)
 
-	frappe.db.commit()
 
 
 @frappe.whitelist()
-def get_role_permissions(group_name):
+def get_role_permissions(group_name: str):
 	"""Return effective permissions for this role across all managed doctypes.
 
 	Custom DocPerm takes precedence over file-based DocPerm, matching Frappe's own resolution.
@@ -1639,7 +1606,7 @@ def get_role_permissions(group_name):
 
 
 @frappe.whitelist()
-def get_baseline_permission_matrix(group_name=None):
+def get_baseline_permission_matrix(group_name: str | None = None):
 	"""Read-only info for the form's "Internal Permission" button: the doctypes and
 	columns every Cloudverce User Group role always has access to (get_baseline_doctypes()).
 	Informational only — never editable from the UI.
@@ -1668,7 +1635,7 @@ def get_baseline_permission_matrix(group_name=None):
 
 
 @frappe.whitelist()
-def get_form_bundle(group_name=None, include_doc=0):
+def get_form_bundle(group_name: str | None = None, include_doc: int = 0):
 	"""Combined endpoint for the Cloudverce User Group form's client JS.
 
 	Bundles get_permission_matrix(), get_navigation_visibility_matrix(),
@@ -1712,7 +1679,7 @@ def get_effective_field_states(group_name, doctype):
 
 
 @frappe.whitelist()
-def get_doctype_field_permission_config(doctype, group_name=None):
+def get_doctype_field_permission_config(doctype: str, group_name: str | None = None):
 	"""Field list (currently visible, non-layout fields) for the field-permission popup,
 	plus this group's already-saved Hidden/Read Only state per field.
 	"""
@@ -1741,7 +1708,7 @@ def get_doctype_field_permission_config(doctype, group_name=None):
 
 
 @frappe.whitelist()
-def save_field_permissions(group_name, doctype, rows):
+def save_field_permissions(group_name: str, doctype: str, rows: list | str):
 	"""Save this group's per-field Hidden/Read Only choices for one doctype. Rows for
 	OTHER doctypes on the same group are left untouched. Goes through a normal
 	doc.save() (not a bypass-save) so changes land in the version/audit log, since this

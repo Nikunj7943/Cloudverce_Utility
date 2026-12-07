@@ -215,7 +215,7 @@ def log_menu_change(group_name, before_json, after_json):
 
 
 @frappe.whitelist()
-def get_activity(group_name=None, limit=50):
+def get_activity(group_name: str | None = None, limit: int = 50):
 	"""Latest Access Change Log entries, for one group or all of them."""
 	from cloudverce_utility.access.permissions import check_manage_access
 

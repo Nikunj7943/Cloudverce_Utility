@@ -56,6 +56,7 @@ def load_presets():
 	presets = {}
 	for filename in sorted(os.listdir(PRESET_DIR)):
 		if filename.endswith(".json"):
+			# nosemgrep: frappe-security-file-traversal -- fixed folder inside the app, names come from os.listdir
 			with open(os.path.join(PRESET_DIR, filename)) as f:
 				presets[filename[:-5]] = json.load(f)
 	for hook_path in frappe.get_hooks("cloudverce_access_presets"):
@@ -104,14 +105,14 @@ def list_presets():
 
 
 @frappe.whitelist()
-def preview_preset(group_name, preset, mode="merge"):
+def preview_preset(group_name: str, preset: str, mode: str = "merge"):
 	check_manage_access(group_name)
 	target, skipped = _preset_target_map(group_name, preset, mode)
 	return build_preview(group_name, target, skipped)
 
 
 @frappe.whitelist(methods=["POST"])
-def apply_preset(group_name, preset, mode="merge", expected_modified=None):
+def apply_preset(group_name: str, preset: str, mode: str = "merge", expected_modified: str | None = None):
 	check_manage_access(group_name)
 	target, skipped = _preset_target_map(group_name, preset, mode)
 	title = _get_preset(preset).get("title") or preset
@@ -140,7 +141,7 @@ def export_group(group_name):
 
 
 @frappe.whitelist()
-def export_groups(group_names=None):
+def export_groups(group_names: list | str | None = None):
 	check_manage_access()
 	names = frappe.parse_json(group_names) if group_names else None
 	if not names:
@@ -164,9 +165,9 @@ def export_groups(group_names=None):
 def _parse_payload(payload):
 	data = frappe.parse_json(payload) if isinstance(payload, str) else payload
 	if not isinstance(data, dict) or data.get("format") != EXPORT_FORMAT:
-		frappe.throw(_("This file is not a Cloudverce access export."))
+		frappe.throw(_("This file is not a CloudVerce access export."))
 	if frappe.utils.cint(data.get("version")) > EXPORT_VERSION:
-		frappe.throw(_("This file was exported by a newer version of Cloudverce Utility. Update the app first."))
+		frappe.throw(_("This file was exported by a newer version of CloudVerce Utility. Update the app first."))
 	groups = data.get("groups") or []
 	for g in groups:
 		if not (g.get("group_name") or "").strip():
@@ -175,7 +176,7 @@ def _parse_payload(payload):
 
 
 @frappe.whitelist()
-def preview_import(payload):
+def preview_import(payload: dict | str):
 	check_manage_access()
 	result = []
 	for g in _parse_payload(payload):
@@ -200,7 +201,7 @@ def preview_import(payload):
 
 
 @frappe.whitelist(methods=["POST"])
-def import_groups(payload, overwrite=0):
+def import_groups(payload: dict | str, overwrite: int = 0):
 	check_manage_access()
 	return _import(_parse_payload(payload), frappe.utils.cint(overwrite))
 
@@ -258,7 +259,7 @@ def _import(groups, overwrite=0, source="import", note=None):
 
 
 @frappe.whitelist(methods=["POST"])
-def duplicate_group(group_name, new_name):
+def duplicate_group(group_name: str, new_name: str):
 	"""Copy a group's settings, access, field rules and menu into a new group (without its people)."""
 	check_manage_access()
 	check_manage_access(group_name)

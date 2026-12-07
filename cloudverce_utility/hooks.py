@@ -1,6 +1,6 @@
 app_name = "cloudverce_utility"
-app_title = "Cloudverce Utility"
-app_publisher = "Nikunj Parmar"
+app_title = "CloudVerce Utility"
+app_publisher = "CloudVerce"
 app_description = "Group-based access control for Frappe & ERPNext: permission matrix, field rules, menu visibility, audit log and idle-session policy"
 app_email = "nikunj7943@gmail.com"
 app_license = "mit"

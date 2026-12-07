@@ -1,7 +1,7 @@
 [project]
 name = "cloudverce_utility"
 authors = [
-    { name = "Nikunj Parmar", email = "nikunj7943@gmail.com"}
+    { name = "CloudVerce", email = "nikunj7943@gmail.com"}
 ]
 description = "Group-based access control for Frappe & ERPNext: permission matrix, field rules, menu visibility, audit log and idle-session policy"
 requires-python = ">=3.10"

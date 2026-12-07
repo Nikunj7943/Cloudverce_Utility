@@ -1,0 +1,19 @@
+{
+ "app": "cloudverce_utility",
+ "creation": "2026-12-07 12:00:00.000000",
+ "docstatus": 0,
+ "doctype": "Desktop Icon",
+ "hidden": 0,
+ "icon_type": "App",
+ "idx": 50,
+ "label": "Cloudverce Utility",
+ "link": "/app/access-studio",
+ "link_type": "External",
+ "logo_url": "/assets/cloudverce_utility/images/logo.svg",
+ "modified": "2026-12-07 12:00:00.000000",
+ "modified_by": "Administrator",
+ "name": "Cloudverce Utility",
+ "owner": "Administrator",
+ "roles": [],
+ "standard": 1
+}

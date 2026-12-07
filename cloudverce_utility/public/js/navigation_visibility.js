@@ -80,7 +80,7 @@
 			const $item = $(this);
 			const label = ($item.attr("item-name") || "").trim();
 			if (label && hidden.has(label)) {
-				$item.addClass("tms-nav-hidden").hide();
+				$item.addClass("cvu-nav-hidden").hide();
 			}
 		});
 
@@ -88,7 +88,7 @@
 			const $section = $(this);
 			const hasVisibleChild = $section.find(".nested-container .sidebar-item-container:visible").length > 0;
 			if (!hasVisibleChild) {
-				$section.addClass("tms-nav-hidden").hide();
+				$section.addClass("cvu-nav-hidden").hide();
 			}
 		});
 	}
@@ -111,7 +111,7 @@
 	// server-side (Page.roles / Report.roles / Dashboard permission override -- see
 	// cloudverce_user_group.py and cloudverce_navigation_visibility.py). That raises a PermissionError
 	// with a message like "You don't have access to Dashboard: Fleet Dashboard.". This
-	// intercepts exactly those TMS messages and shows a clear dialog; dismissing it
+	// intercepts exactly those access-denied messages and shows a clear dialog; dismissing it
 	// (any way -- OK button, X, clicking outside) sends the user back to Home instead of
 	// leaving them stuck on a half-loaded/broken page.
 
@@ -142,7 +142,7 @@
 		}
 	}
 
-	function matchTmsAccessDenied(text) {
+	function matchAccessDenied(text) {
 		text = (text || "").toString();
 		for (const p of PATTERNS) {
 			const m = text.match(p.re);
@@ -198,7 +198,7 @@
 		let matched = null;
 		for (const m of raw) {
 			const text = extractMessageText(m);
-			matched = matchTmsAccessDenied(text);
+			matched = matchAccessDenied(text);
 			if (matched) break;
 		}
 
@@ -219,11 +219,11 @@
 	// regardless of which internal code path produced the error.
 	$(document).on("shown.bs.modal", ".modal", function () {
 		const $modal = $(this);
-		if ($modal.data("tms-access-checked")) return;
-		$modal.data("tms-access-checked", true);
+		if ($modal.data("cvu-access-checked")) return;
+		$modal.data("cvu-access-checked", true);
 
 		const bodyText = $modal.find(".modal-body").text();
-		const matched = matchTmsAccessDenied(bodyText);
+		const matched = matchAccessDenied(bodyText);
 		if (!matched) return;
 
 		// Close Frappe's own dialog immediately and show ours instead.

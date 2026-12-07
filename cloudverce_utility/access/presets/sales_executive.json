@@ -1,0 +1,109 @@
+{
+ "title": "Sales Executive",
+ "description": "Leads to orders: CRM records, quotations and sales orders. Can view deliveries and invoices, not create them.",
+ "permissions": {
+  "Lead": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "print",
+   "email",
+   "report",
+   "export"
+  ],
+  "Opportunity": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "print",
+   "email",
+   "report",
+   "export"
+  ],
+  "Customer": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "print",
+   "email",
+   "report",
+   "export"
+  ],
+  "Contact": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "print",
+   "email",
+   "report",
+   "export"
+  ],
+  "Address": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "print",
+   "email",
+   "report",
+   "export"
+  ],
+  "Quotation": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "submit",
+   "cancel",
+   "amend",
+   "print",
+   "email",
+   "report"
+  ],
+  "Sales Order": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "submit",
+   "cancel",
+   "amend",
+   "print",
+   "email",
+   "report"
+  ],
+  "Item": [
+   "select",
+   "read",
+   "report"
+  ],
+  "Item Price": [
+   "select",
+   "read",
+   "report"
+  ],
+  "Price List": [
+   "select",
+   "read",
+   "report"
+  ],
+  "Delivery Note": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Sales Invoice": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ]
+ }
+}

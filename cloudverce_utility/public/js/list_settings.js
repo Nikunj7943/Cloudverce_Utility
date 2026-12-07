@@ -1,442 +1,229 @@
-window.TMS = window.TMS || {};
+// Group admins (non System Managers) can choose the columns and list options
+// for the document types their group manages. Saved through
+// cloudverce_utility.access_control.save_listview_settings_api.
+
+window.CVU = window.CVU || {};
 
 (function () {
-	class TMSListSettings {
-		constructor({ listview, doctype, meta, settings }) {
-			if (!doctype) {
-				frappe.throw("DocType required");
-			}
+	const SAVE_METHOD = "cloudverce_utility.access_control.save_listview_settings_api";
+	const MAX_COLUMNS = 10;
+	const OPTIONS = [
+		["disable_count", __("Hide the record count")],
+		["disable_sidebar_stats", __("Hide sidebar statistics")],
+		["disable_auto_refresh", __("Do not refresh automatically")],
+		["disable_comment_count", __("Hide comment count")],
+		["show_tags", __("Show tags")],
+		["allow_edit", __("Allow editing many records at once")],
+	];
+	const esc = (v) => frappe.utils.escape_html(v == null ? "" : String(v));
 
+	class ColumnPicker {
+		constructor(listview) {
 			this.listview = listview;
-			this.doctype = doctype;
-			this.meta = meta;
-			this.settings = settings || {};
-			this.dialog = null;
-			this.fields =
-				this.settings && this.settings.fields ? JSON.parse(this.settings.fields) : [];
-			this.subject_field = null;
-			this.max_number_of_fields = 50;
+			this.doctype = listview.doctype;
+			this.meta = frappe.get_meta(this.doctype);
+			this.settings = listview.list_view_settings || {};
+			this.columns = this.initial_columns();
+			this.original = this.columns.map((c) => c.fieldname);
+			this.search = "";
+			this.make();
+		}
 
-			frappe.model.with_doctype("List View Settings", () => {
-				this.make();
-				this.get_listview_fields(meta);
-				this.setup_fields();
-				this.setup_remove_fields();
-				this.add_new_fields();
-				this.show_dialog();
-			});
+		// The first column is always the title; the status pill is kept if the doctype has one.
+		title_column() {
+			const title = this.meta.title_field && frappe.meta.get_docfield(this.doctype, this.meta.title_field.trim());
+			return title ? { fieldname: title.fieldname, label: title.label } : { fieldname: "name", label: "ID" };
+		}
+
+		initial_columns() {
+			let cols = [];
+			try {
+				cols = this.settings.fields ? JSON.parse(this.settings.fields) : [];
+			} catch (e) {
+				cols = [];
+			}
+			if (!cols.length) {
+				cols = [this.title_column()];
+				if (frappe.has_indicator(this.doctype)) cols.push({ fieldname: "status_field", label: "Status", type: "Status" });
+				this.meta.fields
+					.filter((f) => f.in_list_view && !frappe.model.no_value_type.includes(f.fieldtype))
+					.forEach((f) => cols.push({ fieldname: f.fieldname, label: f.label }));
+			}
+			const seen = new Set();
+			return cols.filter((c) => c.fieldname && !seen.has(c.fieldname) && seen.add(c.fieldname));
+		}
+
+		available() {
+			const chosen = new Set(this.columns.map((c) => c.fieldname));
+			const q = this.search.toLowerCase();
+			return this.meta.fields.filter(
+				(f) =>
+					!frappe.model.no_value_type.includes(f.fieldtype) &&
+					!f.hidden &&
+					!chosen.has(f.fieldname) &&
+					(!q || (__(f.label || "") + " " + f.fieldname).toLowerCase().includes(q))
+			);
+		}
+
+		is_locked(col, idx) {
+			return idx === 0 || col.fieldname === "status_field";
 		}
 
 		make() {
-			const list_view_settings = frappe.get_meta("List View Settings");
-
 			this.dialog = new frappe.ui.Dialog({
-				title: __("{0} List View Settings", [__(this.doctype)]),
-				fields: list_view_settings.fields,
+				title: __("Columns for {0}", [__(this.doctype)]),
+				size: "large",
+				fields: [
+					{ fieldtype: "HTML", fieldname: "picker" },
+					{ fieldtype: "Section Break", label: __("List options"), collapsible: 1 },
+					...OPTIONS.map(([fieldname, label], i) => [
+						{ fieldtype: "Check", fieldname, label, default: this.settings[fieldname] || 0 },
+						...(i === 2 ? [{ fieldtype: "Column Break" }] : []),
+					]).flat(),
+				],
+				primary_action_label: __("Save"),
+				primary_action: () => this.save(),
 			});
-			this.dialog.set_values(this.settings);
-			this.dialog.set_primary_action(__("Save"), () => {
-				const values = this.dialog.get_values();
-
-				frappe.show_alert({
-					message: __("Saving"),
-					indicator: "green",
-				});
-
-				frappe.call({
-					method: "cloudverce_utility.access_control.save_listview_settings_api",
-					args: {
-						doctype: this.doctype,
-						listview_settings: values,
-						removed_listview_fields: this.removed_fields || [],
-					},
-					callback: (r) => {
-						this.listview.refresh_columns(r.message.meta, r.message.listview_settings);
-						this.dialog.hide();
-					},
-				});
-			});
-		}
-
-		refresh() {
-			this.setup_fields();
-			this.add_new_fields();
-			this.setup_remove_fields();
-		}
-
-		show_dialog() {
-			if (!this.settings.fields) {
-				this.update_fields();
-			}
-
-			if (!this.dialog.get_value("total_fields")) {
-				let field_count = this.settings.total_fields;
-
-				if (!field_count) {
-					field_count = this.fields.length;
-					if (field_count < 4) {
-						field_count = 4;
-					} else if (field_count > 10) {
-						field_count = 10;
-					}
-				}
-
-				this.dialog.set_value("total_fields", field_count);
-			}
-
+			this.$picker = this.dialog.get_field("picker").$wrapper;
+			this.inject_css();
+			this.render();
 			this.dialog.show();
 		}
 
-		setup_fields() {
-			const fields_html = this.dialog.get_field("fields_html");
-			const wrapper = fields_html.$wrapper[0];
-			let fields = "";
-
-			for (const idx in this.fields) {
-				if (Number(idx) === this.max_number_of_fields) {
-					break;
-				}
-				const is_sortable = idx === "0" ? "" : "sortable";
-				const show_sortable_handle = idx === "0" ? "hide" : "";
-				const can_remove =
-					idx === "0" || this._is_status_field(this.fields[idx]) ? "hide" : "d-flex";
-
-				fields += `
-					<div class="control-input form-control fields_order ${is_sortable} flex"
-	 				style="margin-bottom: 5px; padding-bottom: 1.5px;"
-	 				data-fieldname="${this.fields[idx].fieldname}"
-	 				data-label="${this.fields[idx].label}"
-	 				data-type="${this.fields[idx].type}">
-						<div class="row flex-fill align-items-center">
-							<div class="col-1 d-flex align-items-center justify-content-center px-1">
-								${frappe.utils.icon("drag", "xs", "", "", "sortable-handle " + show_sortable_handle)}
-							</div>
-							<div class="col d-flex align-items-center px-0">
-								${__(this.fields[idx].label, null, this.doctype)}
-							</div>
-							<div class="col-1 d-flex align-items-center justify-content-center px-0">
-								<a class="text-muted remove-field align-items-center ${can_remove}"
-								   data-fieldname="${this.fields[idx].fieldname}">
-									${frappe.utils.icon("x", "xs")}
-								</a>
-							</div>
-						</div>
-					</div>`;
-			}
-
-			fields_html.html(`
-				<div class="form-group">
-					<div class="clearfix">
-						<label class="control-label" style="padding-right: 0px;">${__("Fields")}</label>
-						<label class="text-extra-muted float-right">
-							<a class="add-new-fields text-muted">
-								${__("+ Add / Remove Fields")}
-							</a>
-						</label>
+		render() {
+			const free = MAX_COLUMNS - this.columns.length;
+			this.$picker.html(`
+				<div class="cvu-cols">
+					<div class="cvu-cols-pane">
+						<div class="cvu-cols-head">${__("Shown")} <span class="text-muted">${this.columns.length}/${MAX_COLUMNS}</span></div>
+						<div class="cvu-cols-list">${this.columns
+							.map((c, i) => {
+								const locked = this.is_locked(c, i);
+								return `<div class="cvu-col-row" data-idx="${i}">
+									<span class="cvu-col-label">${esc(__(c.label || c.fieldname, null, this.doctype))}</span>
+									${locked ? `<span class="text-muted small">${i === 0 ? __("title") : __("status")}</span>` : `
+									<button class="btn btn-xs btn-default" data-move="-1" ${i <= 1 ? "disabled" : ""} title="${__("Move up")}">↑</button>
+									<button class="btn btn-xs btn-default" data-move="1" ${i === this.columns.length - 1 ? "disabled" : ""} title="${__("Move down")}">↓</button>
+									<button class="btn btn-xs btn-default" data-drop title="${__("Remove")}">✕</button>`}
+								</div>`;
+							})
+							.join("")}</div>
 					</div>
-					<div class="control-input-wrapper">
-					${fields}
+					<div class="cvu-cols-pane">
+						<div class="cvu-cols-head">${__("Add a column")}</div>
+						<input class="form-control input-xs cvu-cols-search" placeholder="${__("Search fields")}" value="${esc(this.search)}">
+						<div class="cvu-cols-list">${
+							free <= 0
+								? `<div class="text-muted small cvu-cols-empty">${__("Remove a column to add another.")}</div>`
+								: this.available()
+										.map(
+											(f) => `<div class="cvu-col-row cvu-col-add" data-field="${esc(f.fieldname)}">
+												<span class="cvu-col-label">${esc(__(f.label || f.fieldname, null, this.doctype))}</span>
+												<span class="text-muted small">${esc(__(f.fieldtype))}</span>
+											</div>`
+										)
+										.join("") || `<div class="text-muted small cvu-cols-empty">${__("No more fields")}</div>`
+						}</div>
 					</div>
-				</div>
-			`);
+				</div>`);
 
-			new Sortable(wrapper.getElementsByClassName("control-input-wrapper")[0], {
-				handle: ".sortable-handle",
-				draggable: ".sortable",
-				onUpdate: () => {
-					this.update_fields();
-					this.refresh();
-				},
+			this.$picker.find("[data-move]").on("click", (e) => {
+				const i = Number($(e.currentTarget).closest("[data-idx]").data("idx"));
+				const j = i + Number(e.currentTarget.dataset.move);
+				[this.columns[i], this.columns[j]] = [this.columns[j], this.columns[i]];
+				this.render();
 			});
-		}
-
-		add_new_fields() {
-			const fields_html = this.dialog.get_field("fields_html");
-			const add_new_fields = fields_html.$wrapper[0].getElementsByClassName("add-new-fields")[0];
-			add_new_fields.onclick = () => this.column_selector();
-		}
-
-		setup_remove_fields() {
-			const fields_html = this.dialog.get_field("fields_html");
-			const remove_fields = fields_html.$wrapper[0].getElementsByClassName("remove-field");
-
-			for (let idx = 0; idx < remove_fields.length; idx++) {
-				remove_fields.item(idx).onclick = () =>
-					this.remove_fields(remove_fields.item(idx).getAttribute("data-fieldname"));
-			}
-		}
-
-		remove_fields(fieldname) {
-			const existing_fields = this.fields.map((f) => f.fieldname);
-
-			for (const idx in this.fields) {
-				const field = this.fields[idx];
-				if (field.fieldname === fieldname) {
-					this.fields.splice(idx, 1);
-					break;
-				}
-			}
-			this.set_removed_fields(
-				this.get_removed_listview_fields(
-					this.fields.map((f) => f.fieldname),
-					existing_fields
-				)
+			this.$picker.find("[data-drop]").on("click", (e) => {
+				this.columns.splice(Number($(e.currentTarget).closest("[data-idx]").data("idx")), 1);
+				this.render();
+			});
+			this.$picker.find(".cvu-col-add").on("click", (e) => {
+				const f = this.meta.fields.find((x) => x.fieldname === e.currentTarget.dataset.field);
+				if (f) this.columns.push({ fieldname: f.fieldname, label: f.label });
+				this.render();
+			});
+			this.$picker.find(".cvu-cols-search").on(
+				"input",
+				frappe.utils.debounce((e) => {
+					this.search = e.target.value;
+					this.render();
+					this.$picker.find(".cvu-cols-search").trigger("focus").val(this.search);
+				}, 200)
 			);
-			this.refresh();
-			this.update_fields();
 		}
 
-		update_fields() {
-			const fields_html = this.dialog.get_field("fields_html");
-			const wrapper = fields_html.$wrapper[0];
-			const fields_order = wrapper.getElementsByClassName("fields_order");
-			this.fields = [];
-
-			for (let idx = 0; idx < fields_order.length; idx++) {
-				this.fields.push({
-					fieldname: fields_order.item(idx).getAttribute("data-fieldname"),
-					label: __(fields_order.item(idx).getAttribute("data-label")),
-				});
-			}
-
-			this.dialog.set_value("fields", JSON.stringify(this.fields));
-			this.dialog.get_value("fields");
-		}
-
-		column_selector() {
-			const d = new frappe.ui.Dialog({
-				title: __("{0} Fields", [__(this.doctype)]),
-				fields: [
-					{
-						label: __("Reset Fields"),
-						fieldtype: "Button",
-						fieldname: "reset_fields",
-						click: () => this.reset_listview_fields(d),
-					},
-					{
-						label: __("Select Fields (Up to {0})", [this.max_number_of_fields]),
-						fieldtype: "MultiCheck",
-						fieldname: "fields",
-						options: this.get_doctype_fields(
-							this.meta,
-							this.fields.map((f) => f.fieldname)
-						),
-						columns: 2,
-					},
-				],
-			});
-			d.set_primary_action(__("Save"), () => {
-				const values = d.get_values().fields;
-
-				this.set_removed_fields(
-					this.get_removed_listview_fields(
-						values,
-						this.fields.map((f) => f.fieldname)
-					)
-				);
-
-				this.fields = [];
-				this.set_subject_field(this.meta);
-				this.set_status_field();
-
-				for (const idx in values) {
-					const value = values[idx];
-
-					if (this.fields.length === this.max_number_of_fields) {
-						break;
-					} else if (value !== this.subject_field.fieldname) {
-						const field = frappe.meta.get_docfield(this.doctype, value);
-						if (field) {
-							this.fields.push({
-								label: __(field.label, null, this.doctype),
-								fieldname: field.fieldname,
-							});
-						}
-					}
-				}
-
-				this.refresh();
-				this.dialog.set_value("fields", JSON.stringify(this.fields));
-				d.hide();
-			});
-			d.show();
-		}
-
-		reset_listview_fields(dialog) {
+		save() {
+			const values = this.dialog.get_values() || {};
+			const now = this.columns.map((c) => c.fieldname);
+			const settings = { fields: JSON.stringify(this.columns) };
+			OPTIONS.forEach(([fieldname]) => (settings[fieldname] = values[fieldname] ? 1 : 0));
 			frappe
-				.xcall("frappe.desk.doctype.list_view_settings.list_view_settings.get_default_listview_fields", {
+				.xcall(SAVE_METHOD, {
 					doctype: this.doctype,
+					listview_settings: settings,
+					removed_listview_fields: this.original.filter((f) => !now.includes(f)),
 				})
-				.then((fields) => {
-					const field = dialog.get_field("fields");
-					field.df.options = this.get_doctype_fields(this.meta, fields);
-					dialog.refresh();
+				.then((r) => {
+					this.dialog.hide();
+					frappe.show_alert({ message: __("List updated"), indicator: "green" });
+					this.listview.refresh_columns(r.meta, r.listview_settings);
 				});
 		}
 
-		get_listview_fields(meta) {
-			if (!this.settings.fields) {
-				this.set_list_view_fields(meta);
-			} else {
-				this.fields = JSON.parse(this.settings.fields);
-			}
-
-			this.fields = this.fields.filter(
-				(field, index, array) => index === array.findIndex((entry) => entry.fieldname === field.fieldname)
-			);
-		}
-
-		set_list_view_fields(meta) {
-			this.set_subject_field(meta);
-			this.set_status_field();
-
-			meta.fields.forEach((field) => {
-				if (
-					field.in_list_view &&
-					!frappe.model.no_value_type.includes(field.fieldtype) &&
-					this.subject_field.fieldname !== field.fieldname
-				) {
-					this.fields.push({
-						label: __(field.label, null, this.doctype),
-						fieldname: field.fieldname,
-					});
-				}
-			});
-		}
-
-		set_subject_field(meta) {
-			this.subject_field = {
-				label: __("ID"),
-				fieldname: "name",
-			};
-
-			if (meta.title_field) {
-				const field = frappe.meta.get_docfield(this.doctype, meta.title_field.trim());
-				this.subject_field = {
-					label: __(field.label, null, this.doctype),
-					fieldname: field.fieldname,
-				};
-			}
-
-			this.fields.push(this.subject_field);
-		}
-
-		set_status_field() {
-			if (frappe.has_indicator(this.doctype)) {
-				this.fields.push({
-					type: "Status",
-					label: __("Status"),
-					fieldname: "status_field",
-				});
-			}
-		}
-
-		get_doctype_fields(meta, fields) {
-			const multiselect_fields = [];
-
-			meta.fields.forEach((field) => {
-				if (!frappe.model.no_value_type.includes(field.fieldtype)) {
-					multiselect_fields.push({
-						label: __(field.label, null, field.doctype),
-						value: field.fieldname,
-						checked: fields.includes(field.fieldname),
-					});
-				}
-			});
-
-			return multiselect_fields;
-		}
-
-		get_removed_listview_fields(new_fields, existing_fields) {
-			const removed_fields = [];
-			const next_fields = [...new_fields];
-
-			if (frappe.has_indicator(this.doctype)) {
-				next_fields.push("status_field");
-			}
-
-			existing_fields.forEach((column) => {
-				if (!next_fields.includes(column)) {
-					removed_fields.push(column);
-				}
-			});
-
-			return removed_fields;
-		}
-
-		set_removed_fields(fields) {
-			if (this.removed_fields) {
-				this.removed_fields = this.removed_fields.concat(fields);
-			} else {
-				this.removed_fields = fields;
-			}
-		}
-
-		_is_status_field(field) {
-			return field.fieldname === "status_field";
+		inject_css() {
+			if (document.getElementById("cvu-cols-css")) return;
+			const style = document.createElement("style");
+			style.id = "cvu-cols-css";
+			style.textContent = `
+				.cvu-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+				.cvu-cols-pane{border:1px solid var(--border-color);border-radius:var(--border-radius-md);padding:10px;min-height:280px}
+				.cvu-cols-head{font-weight:600;margin-bottom:8px;display:flex;justify-content:space-between}
+				.cvu-cols-search{margin-bottom:8px}
+				.cvu-cols-list{max-height:320px;overflow:auto}
+				.cvu-col-row{display:flex;align-items:center;gap:6px;padding:6px 8px;border-radius:var(--border-radius-sm)}
+				.cvu-col-row:hover{background:var(--subtle-fg)}
+				.cvu-col-label{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+				.cvu-col-add{cursor:pointer}
+				.cvu-cols-empty{padding:8px}
+				@media (max-width:640px){.cvu-cols{grid-template-columns:1fr}}`;
+			document.head.appendChild(style);
 		}
 	}
 
-	function can_show_tms_list_settings(listview) {
+	function allowed(listview) {
 		const boot = frappe.boot || {};
-		if (frappe.user.has_role("System Manager")) {
-			return false;
-		}
-		if (!boot.cloudverce_is_list_settings_admin) {
-			return false;
-		}
-		return Array.isArray(boot.cloudverce_list_settings_doctypes)
-			&& boot.cloudverce_list_settings_doctypes.includes(listview.doctype);
+		return (
+			!frappe.user.has_role("System Manager") &&
+			boot.cloudverce_is_list_settings_admin &&
+			(boot.cloudverce_list_settings_doctypes || []).includes(listview.doctype)
+		);
 	}
 
-	function patch_list_view() {
+	function patch() {
 		const ListView = frappe.views && frappe.views.ListView;
-		if (!ListView || ListView.prototype._tms_list_settings_patched) {
-			return Boolean(ListView);
-		}
+		if (!ListView) return false;
+		if (ListView.prototype._cvu_columns_patched) return true;
 
-		const original_get_menu_items = ListView.prototype.get_menu_items;
-		const original_show_list_settings = ListView.prototype.show_list_settings;
+		const base_menu = ListView.prototype.get_menu_items;
+		const base_show = ListView.prototype.show_list_settings;
 
 		ListView.prototype.get_menu_items = function () {
-			const items = original_get_menu_items.call(this) || [];
-			if (!can_show_tms_list_settings(this)) {
-				return items;
-			}
-
-			const has_list_settings = items.some((item) => item.label === __("List Settings", null, "Button in list view menu"));
-			if (!has_list_settings) {
+			const items = base_menu.call(this) || [];
+			if (allowed(this) && !items.some((i) => i.label === __("List Settings", null, "Button in list view menu"))) {
 				items.push(this.get_view_settings());
 			}
 			return items;
 		};
-
 		ListView.prototype.show_list_settings = function () {
-			if (!can_show_tms_list_settings(this)) {
-				return original_show_list_settings.call(this);
-			}
-
-			frappe.model.with_doctype(this.doctype, () => {
-				new TMSListSettings({
-					listview: this,
-					doctype: this.doctype,
-					settings: this.list_view_settings,
-					meta: frappe.get_meta(this.doctype),
-				});
-			});
+			if (!allowed(this)) return base_show.call(this);
+			frappe.model.with_doctype(this.doctype, () => new ColumnPicker(this));
 		};
-
-		ListView.prototype._tms_list_settings_patched = true;
+		ListView.prototype._cvu_columns_patched = true;
 		return true;
 	}
 
-	TMS.patch_list_view_for_tms_list_settings = patch_list_view;
-
-	if (!patch_list_view()) {
-		const patch_timer = window.setInterval(() => {
-			if (patch_list_view()) {
-				window.clearInterval(patch_timer);
-			}
-		}, 200);
+	CVU.patch_list_view_for_list_settings = patch;
+	if (!patch()) {
+		const timer = setInterval(() => patch() && clearInterval(timer), 200);
 	}
 })();

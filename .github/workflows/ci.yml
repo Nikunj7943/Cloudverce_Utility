@@ -1,0 +1,77 @@
+name: CI
+
+on:
+  push:
+    branches: [develop, main, v2-rebuild]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      redis-cache:
+        image: redis:alpine
+        ports: ["13000:6379"]
+      redis-queue:
+        image: redis:alpine
+        ports: ["11000:6379"]
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: root
+        ports: ["3306:3306"]
+        options: --health-cmd="healthcheck.sh --connect --innodb_initialized" --health-interval=5s --health-timeout=2s --health-retries=10
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+
+      - name: Install bench
+        run: pip install frappe-bench
+
+      - name: Init bench
+        run: bench init --skip-redis-config-generation --frappe-branch version-16 ~/frappe-bench
+
+      - name: Install app and create site
+        working-directory: /home/runner/frappe-bench
+        run: |
+          bench get-app cloudverce_utility $GITHUB_WORKSPACE
+          bench new-site --db-root-password root --admin-password admin test_site
+          bench --site test_site install-app cloudverce_utility
+          bench --site test_site set-config allow_tests true
+          bench build --app cloudverce_utility
+
+      - name: Run tests
+        working-directory: /home/runner/frappe-bench
+        run: bench --site test_site run-tests --app cloudverce_utility
+
+  linters:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+      - name: Ruff
+        run: pip install ruff && ruff check cloudverce_utility
+      - name: Frappe Semgrep rules
+        run: |
+          pip install semgrep
+          git clone --depth 1 https://github.com/frappe/semgrep-rules.git /tmp/frappe-semgrep-rules
+          semgrep --config=/tmp/frappe-semgrep-rules/rules --error cloudverce_utility

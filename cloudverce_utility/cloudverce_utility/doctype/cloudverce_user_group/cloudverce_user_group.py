@@ -2,6 +2,7 @@ import frappe
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.model.document import Document
 from frappe import _
+from cloudverce_utility.access import audit
 from cloudverce_utility.role_profile_sync import (
 	FRAPPE_SYSTEM_ROLES,
 	_save_unlocking_if_needed,
@@ -39,6 +40,20 @@ class CloudverceUserGroup(Document):
 			)
 		self._normalize_permissions()
 		self._lock_navigation_visibility_to_db()
+		self._validate_login_policy()
+
+	def _validate_login_policy(self):
+		after, before = frappe.utils.cint(self.login_after), frappe.utils.cint(self.login_before)
+		if after > 23:
+			frappe.throw(_("Allowed From must be an hour between 0 and 23"))
+		if before > 24:
+			frappe.throw(_("Allowed Until must be an hour between 1 and 24"))
+		if before and after >= before:
+			frappe.throw(_("Allowed Until must be later than Allowed From"))
+		if self.allowed_ips:
+			from cloudverce_utility.access.login_policy import parse_ips
+
+			self.allowed_ips = "\n".join(parse_ips(self.allowed_ips))
 
 	def _lock_navigation_visibility_to_db(self):
 		"""CAPA FIX: navigation_visibility_json is written EXCLUSIVELY by the dedicated
@@ -74,7 +89,7 @@ class CloudverceUserGroup(Document):
 
 	def _normalize_permissions(self):
 		"""Drop empty / missing-doctype permission rows so a stale matrix entry
-		(e.g. Fuel Urea Expenses after TMS was uninstalled or never installed on
+		(e.g. a DocType whose app was uninstalled, or never installed on
 		this site) cannot crash form open/save with 'DocType ... not found'.
 		"""
 		cleaned_rows = []
@@ -134,6 +149,7 @@ class CloudverceUserGroup(Document):
 			frappe.clear_cache()
 			return
 
+		audit.log_group_update(self)
 		_purge_orphaned_custom_docperms()
 		_purge_orphaned_field_permlevel_property_setters()
 		self._sync_role()
@@ -142,6 +158,7 @@ class CloudverceUserGroup(Document):
 		self._sync_field_permission_docperms()
 		self._enqueue_role_profile_sync()
 		self._invalidate_bootinfo()
+		sync_studio_page_access()
 		frappe.clear_cache()
 
 	def on_trash(self):
@@ -153,9 +170,18 @@ class CloudverceUserGroup(Document):
 		self._validate_no_assigned_users()
 		self._delete_linked_role_profile()
 		self._delete_linked_role()
+		frappe.db.delete("Has Role", {"parenttype": "Page", "parent": STUDIO_PAGE, "role": self.name})
+		audit.log(
+			self.name,
+			"Group Deleted",
+			_("Group deleted"),
+			{"permissions": audit.diff_permissions(audit.permission_rows_to_map(self.permissions), {})},
+		)
 
 	def after_rename(self, old_name, new_name, merge=False):
 		frappe.db.set_value("Cloudverce User Group", new_name, "group_name", new_name, update_modified=False)
+		audit.log(new_name, "Group Renamed", _("Renamed from {0}").format(old_name), {"from": old_name, "to": new_name})
+		frappe.db.set_value("Cloudverce Access Log", {"user_group": old_name}, "user_group", new_name, update_modified=False)
 
 		# Sync Role: rename existing or create fresh if it never existed
 		if frappe.db.exists("Role", old_name):
@@ -255,7 +281,7 @@ class CloudverceUserGroup(Document):
 		if frappe.db.get_value("Role", self.group_name, "disabled"):
 			return
 		_ensure_baseline_group_permissions([self.group_name])
-		_ensure_protected_role_permissions(BASELINE_ALWAYS_GRANTED_DOCTYPES)
+		_ensure_protected_role_permissions(get_baseline_doctypes())
 
 	def _sync_field_permission_docperms(self):
 		"""Push this group's field_permissions (per-field Hidden/Read Only, real
@@ -342,8 +368,8 @@ class CloudverceUserGroup(Document):
 			return
 
 		# Remove all Custom DocPerm rows for this role on managed doctypes, plus the
-		# always-on baseline doctypes (BASELINE_ALWAYS_GRANTED_DOCTYPES).
-		managed = list(_get_managed_doctypes()) + list(BASELINE_ALWAYS_GRANTED_DOCTYPES)
+		# always-on baseline doctypes (get_baseline_doctypes()).
+		managed = list(_get_managed_doctypes()) + list(get_baseline_doctypes())
 		if managed:
 			placeholders = ",".join(["%s"] * len(managed))
 			frappe.db.sql(
@@ -418,6 +444,7 @@ class CloudverceUserGroup(Document):
 				)
 				self.flags.ignore_permissions = True
 				self.flags.skip_custom_docperm_sync = False
+				self.flags.access_log_source = "removed DocTypes no longer in scope"
 				self.save(ignore_permissions=True)
 				# This server-side save bumps `modified` behind the open form's back. The
 				# form still holds the older timestamp, so the user's very next Save (e.g.
@@ -686,7 +713,7 @@ def _purge_orphaned_field_permlevel_property_setters():
 
 def _describe_workspace_shortcuts(workspace_name):
 	"""Human-readable summary of the DocType Link items actually in a real Desk sidebar
-	("Workspace Sidebar") right now, e.g. "Work Order Fabro, Sales Invoice" -- or "" if it
+	("Workspace Sidebar") right now, e.g. "Work Order, Sales Invoice" -- or "" if it
 	has none. Used to populate Cloudverce Utility Included Workspace's read-only "Sidebar
 	Shortcuts" column so an admin can see what's really in a sidebar directly from
 	Settings, without opening the Workspace Editor or a Cloudverce User Group form.
@@ -946,7 +973,7 @@ def _bulk_sync_custom_docperms(role, permission_rows, force_all=False):
 
 
 def _ensure_baseline_group_permissions(roles=None):
-	"""Grant Custom DocPerm access on BASELINE_ALWAYS_GRANTED_DOCTYPES to every
+	"""Grant Custom DocPerm access on get_baseline_doctypes() to every
 	Cloudverce User Group role. Unlike the permissions matrix, this set is not exposed
 	in the UI and can't be toggled off.
 
@@ -962,7 +989,7 @@ def _ensure_baseline_group_permissions(roles=None):
 	so existing groups converge on every migrate, without a one-time patch). Passing
 	an explicit role list is used from on_update() for a single group.
 	"""
-	baseline = [dt for dt in BASELINE_ALWAYS_GRANTED_DOCTYPES if frappe.db.exists("DocType", dt)]
+	baseline = get_baseline_doctypes()
 	if not baseline:
 		return
 
@@ -1401,6 +1428,8 @@ def get_navigation_visibility_config(group_name):
 	"""Return navigation_visibility_json for a Cloudverce User Group (hidden field, not accessible via get_value)."""
 	if not group_name:
 		return ""
+	if not frappe.has_permission("Cloudverce User Group", "read", doc=group_name):
+		frappe.throw(_("Not permitted"), frappe.PermissionError)
 	return frappe.db.get_value("Cloudverce User Group", group_name, "navigation_visibility_json") or ""
 
 
@@ -1440,7 +1469,9 @@ def set_navigation_visibility(name, hidden_labels):
 			seen.add(label)
 
 	value = frappe.as_json({"hidden_labels": cleaned})
+	previous = frappe.db.get_value("Cloudverce User Group", name, "navigation_visibility_json")
 	frappe.db.set_value("Cloudverce User Group", name, "navigation_visibility_json", value, update_modified=True)
+	audit.log_menu_change(name, previous, value)
 	frappe.db.commit()
 
 	from cloudverce_utility.access_control import invalidate_group_bootinfo
@@ -1610,7 +1641,7 @@ def get_role_permissions(group_name):
 @frappe.whitelist()
 def get_baseline_permission_matrix(group_name=None):
 	"""Read-only info for the form's "Internal Permission" button: the doctypes and
-	columns every Cloudverce User Group role always has access to (BASELINE_ALWAYS_GRANTED_DOCTYPES).
+	columns every Cloudverce User Group role always has access to (get_baseline_doctypes()).
 	Informational only — never editable from the UI.
 
 	Most of these give full access identically to every group. A few (see
@@ -1620,8 +1651,9 @@ def get_baseline_permission_matrix(group_name=None):
 	"""
 	is_admin = bool(frappe.db.get_value("Cloudverce User Group", group_name, "is_admin")) if group_name else True
 
+	baseline = get_baseline_doctypes()
 	perm_map = {}
-	for dt in BASELINE_ALWAYS_GRANTED_DOCTYPES:
+	for dt in baseline:
 		restricted_cols = BASELINE_RESTRICTED_FOR_NON_ADMIN.get(dt)
 		if restricted_cols is not None and not is_admin:
 			perm_map[dt] = {col: (col in restricted_cols) for col in BASELINE_PERM_COLUMNS}
@@ -1629,7 +1661,7 @@ def get_baseline_permission_matrix(group_name=None):
 			perm_map[dt] = dict.fromkeys(BASELINE_PERM_COLUMNS, True)
 
 	return {
-		"doctypes": list(BASELINE_ALWAYS_GRANTED_DOCTYPES),
+		"doctypes": baseline,
 		"columns": [c.capitalize() for c in BASELINE_PERM_COLUMNS],
 		"perm_map": perm_map,
 	}
@@ -1803,6 +1835,7 @@ def sync_custom_docperm_to_user_group(doc, method=None):
 			group.permissions.remove(existing_row)
 			group.flags.ignore_permissions = True
 			group.flags.skip_custom_docperm_sync = True
+			group.flags.access_log_source = "Role Permissions Manager"
 			group.save(ignore_permissions=True)
 	else:
 		perm_vals = {
@@ -1823,6 +1856,7 @@ def sync_custom_docperm_to_user_group(doc, method=None):
 
 		group.flags.ignore_permissions = True
 		group.flags.skip_custom_docperm_sync = True
+		group.flags.access_log_source = "Role Permissions Manager"
 		group.save(ignore_permissions=True)
 
 	_ensure_protected_role_permissions([doctype])
@@ -1853,7 +1887,32 @@ def sync_role_disabled_to_user_group(doc, method=None):
 # zeroes out anything not explicitly granted, so exposing these could brick a site.
 # ERPNext IS governable like any other installed app -- it's business-domain doctypes
 # (Sales Invoice, Item, Customer, ...), not framework internals.
-CORE_APPS = {"frappe"}
+# This app is excluded too: the access-control tool must never govern (or hide) itself.
+CORE_APPS = {"frappe", "cloudverce_utility"}
+
+# Desk page that edits groups. Open to System Manager and every active Admin group.
+STUDIO_PAGE = "access-studio"
+
+
+def sync_studio_page_access():
+	"""Keep the Access Studio page's roles = System Manager + active Admin groups' roles."""
+	if not frappe.db.exists("Page", STUDIO_PAGE):
+		return
+	wanted = {"System Manager"} | set(
+		frappe.get_all("Cloudverce User Group", filters={"is_admin": 1, "is_active": 1}, pluck="name")
+	)
+	existing = set(
+		frappe.get_all("Has Role", filters={"parenttype": "Page", "parent": STUDIO_PAGE}, pluck="role")
+	)
+	if existing == wanted:
+		return
+	frappe.db.delete("Has Role", {"parenttype": "Page", "parent": STUDIO_PAGE, "role": ["in", list(existing - wanted) or [""]]})
+	for role in sorted(wanted - existing):
+		if frappe.db.exists("Role", role):
+			frappe.get_doc(
+				{"doctype": "Has Role", "parent": STUDIO_PAGE, "parenttype": "Page", "parentfield": "roles", "role": role}
+			).db_insert()
+	frappe.clear_cache()
 
 _PERM_FIELDS = [
 	"parent", "select", "read", "write", "create", "delete",
@@ -1883,22 +1942,26 @@ PERM_MAP = {
 # for that doctype across ALL roles — not just the one with the CDP row.
 _NO_EXPLICIT_DENY: set = set()
 
-# Doctypes every Cloudverce User Group role gets full access to, always, regardless of
-# is_admin and regardless of what the group's own permissions matrix says. Not
-# exposed in the permissions matrix UI (these are outside _get_managed_doctypes()) —
-# there is nothing for an admin to toggle off. Entries are guarded by
-# frappe.db.exists("DocType", dt) in _ensure_baseline_group_permissions, so any
-# doctype not installed on a given site (e.g. HR-only doctypes) is silently skipped.
-BASELINE_ALWAYS_GRANTED_DOCTYPES = [
+# Doctypes every Cloudverce User Group role ALWAYS gets access to, regardless of is_admin
+# and of the group's own permissions matrix. Kept deliberately minimal: what a desk user
+# needs to function at all (own User record, attachments, desk pages, own group record).
+# Admins extend this per site in Cloudverce Utility Settings > Always-Allowed DocTypes;
+# see get_baseline_doctypes(). Not exposed in the permissions matrix UI.
+CORE_BASELINE_DOCTYPES = [
 	"Cloudverce User Group",
 	"User",
 	"File",
+	"Page",
+]
+
+# The list hard-coded before v2. Only used by the v2 patch to seed Settings on sites that
+# already ran an older version, so upgrading never silently revokes access.
+LEGACY_BASELINE_DOCTYPES = [
 	"Salary Structure Assignment",
 	"Department",
 	"Designation",
 	"Leave Type",
 	"HR Settings",
-	"Page",
 	"Data Import",
 	"Data Import Log",
 	"Error Log",
@@ -1915,7 +1978,43 @@ BASELINE_ALWAYS_GRANTED_DOCTYPES = [
 	"Stock Ledger Entry",
 ]
 
-# Custom DocPerm columns granted in full on BASELINE_ALWAYS_GRANTED_DOCTYPES.
+
+def get_baseline_doctypes():
+	"""CORE_BASELINE_DOCTYPES + the site's Additional Always-Allowed DocTypes, existing only."""
+	extra = []
+	try:
+		if frappe.db.exists("DocType", "Cloudverce Utility Settings"):
+			settings = frappe.get_cached_doc("Cloudverce Utility Settings")
+			extra = [
+				(r.document_type or "").strip() for r in (settings.get("always_allowed_doctypes") or [])
+			]
+	except Exception:
+		extra = []
+	result = []
+	for dt in [*CORE_BASELINE_DOCTYPES, *extra]:
+		if dt and dt not in result and frappe.db.exists("DocType", dt):
+			result.append(dt)
+	return result
+
+
+def revoke_baseline_doctypes(doctypes):
+	"""Remove the permlevel-0 grants every group role got on `doctypes` (they were
+	dropped from the Always-Allowed list). Doctypes still in the managed matrix are left
+	alone -- the matrix owns them now."""
+	managed = set(_get_managed_doctypes())
+	doctypes = [dt for dt in doctypes if dt and dt not in managed and dt not in CORE_BASELINE_DOCTYPES]
+	roles = frappe.get_all("Cloudverce User Group", pluck="group_name")
+	roles = [r for r in roles if r and r not in FRAPPE_SYSTEM_ROLES]
+	if not doctypes or not roles:
+		return
+	frappe.db.delete(
+		"Custom DocPerm",
+		{"parent": ["in", doctypes], "role": ["in", roles], "permlevel": 0},
+	)
+	frappe.clear_cache(doctype="Custom DocPerm")
+
+
+# Custom DocPerm columns granted in full on get_baseline_doctypes().
 # Distinct from PERM_MAP: adds share/mask (not used elsewhere in this file) and
 # drops submit/cancel/amend (none of these doctypes are submittable).
 BASELINE_PERM_COLUMNS = [
@@ -1923,7 +2022,7 @@ BASELINE_PERM_COLUMNS = [
 	"print", "email", "report", "import", "export", "share", "mask",
 ]
 
-# Doctypes in BASELINE_ALWAYS_GRANTED_DOCTYPES that get a REDUCED column set instead
+# Doctypes in get_baseline_doctypes() that get a REDUCED column set instead
 # of full access for non-admin (is_admin=0) groups — is_admin=1 groups still get full
 # access as normal. Currently just "User": a normal user can view/edit their own
 # profile (change their own password etc.) but not see or touch anyone else's User
@@ -2015,7 +2114,7 @@ def _get_shortcut_referenced_doctypes():
 
 	These become permission-matrix-manageable (real Custom DocPerm read/write/create/
 	delete via Cloudverce User Group) even when the doctype's OWN module/app isn't governed
-	-- e.g. "Sales Invoice" already sits in the real Cloudverce Fabro sidebar (an ERPNext
+	-- e.g. "Sales Invoice" already sits in a custom app's sidebar (an ERPNext
 	doctype curated into a custom app's navigation), so it becomes manageable there
 	without governing all of ERPNext. Table/Single doctypes are skipped (matches the
 	same filter _get_managed_doctypes() already applies to its module-based doctypes).
@@ -2024,12 +2123,12 @@ def _get_shortcut_referenced_doctypes():
 	set): the docname is what remove_doctype_from_sidebar() needs to actually find and
 	edit the right Workspace Sidebar record; the title is what the permission-matrix
 	display groups a doctype under, instead of its real DocType.module -- an admin who
-	sees "Sales Invoice" in the Cloudverce Fabro sidebar has no reason to know or care that
+	sees "Sales Invoice" in a custom app's sidebar has no reason to know or care that
 	it technically lives in ERPNext's "Accounts" module; the matrix should speak in the
 	same terms the sidebar does.
 
 	"section" is the label of the nearest preceding "Section Break" item in the sidebar
-	(e.g. "Manufacturing", "Buying", "Selling", "Master" in cloudverce_fabro's sidebar), empty
+	(e.g. "Manufacturing", "Buying", "Selling", "Master" in a custom app's sidebar), empty
 	string if the item sits before any Section Break. "order" is a running counter across
 	the whole sidebar walk, used by _group_doctypes_by_module() to sort same-module
 	doctypes so items sharing a section end up contiguous (needed for its rowspan display).
@@ -2113,7 +2212,7 @@ def _get_managed_doctypes():
 
 	managed = set(_get_shortcut_referenced_doctypes().keys())
 
-	# "Cloudverce User Group" manages its OWN access via BASELINE_ALWAYS_GRANTED_DOCTYPES +
+	# "Cloudverce User Group" manages its OWN access via get_baseline_doctypes() +
 	# BASELINE_RESTRICTED_FOR_NON_ADMIN (own-record-only read for non-admin groups,
 	# full access for is_admin groups) -- see hooks.py's permission_query_conditions/
 	# has_permission for "Cloudverce User Group". It must never be matrix-configurable --
@@ -2136,7 +2235,7 @@ def _group_doctypes_by_module(doctype_names):
 	managed module -- see _get_managed_doctypes()) is grouped under the WORKSPACE it was
 	added from instead of its real DocType.module, so the matrix shows exactly what the
 	user recognizes from the sidebar rather than an unfamiliar foreign module name (e.g.
-	"Cloudverce Fabro" instead of ERPNext's "Accounts" for a "Sales Invoice" shortcut).
+	the custom app's sidebar title instead of ERPNext's "Accounts" for a "Sales Invoice" shortcut).
 	A doctype that's natively managed always uses its real module, even if it also
 	happens to be shortcut-referenced somewhere.
 

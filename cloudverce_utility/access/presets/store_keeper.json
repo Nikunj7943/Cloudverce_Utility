@@ -1,0 +1,114 @@
+{
+ "title": "Store Keeper",
+ "description": "Day-to-day warehouse work: receipts, deliveries, stock entries and material requests. No financial documents.",
+ "permissions": {
+  "Stock Entry": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "submit",
+   "cancel",
+   "amend",
+   "print",
+   "email",
+   "report"
+  ],
+  "Delivery Note": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "submit",
+   "cancel",
+   "amend",
+   "print",
+   "email",
+   "report"
+  ],
+  "Purchase Receipt": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "submit",
+   "cancel",
+   "amend",
+   "print",
+   "email",
+   "report"
+  ],
+  "Material Request": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "submit",
+   "cancel",
+   "amend",
+   "print",
+   "email",
+   "report"
+  ],
+  "Stock Reconciliation": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "submit",
+   "print",
+   "report"
+  ],
+  "Pick List": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "submit",
+   "cancel",
+   "amend",
+   "print",
+   "email",
+   "report"
+  ],
+  "Item": [
+   "select",
+   "read",
+   "report"
+  ],
+  "Warehouse": [
+   "select",
+   "read",
+   "report"
+  ],
+  "Batch": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "print",
+   "email",
+   "report",
+   "export"
+  ],
+  "Serial No": [
+   "select",
+   "read",
+   "report"
+  ],
+  "Sales Order": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Purchase Order": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ]
+ }
+}

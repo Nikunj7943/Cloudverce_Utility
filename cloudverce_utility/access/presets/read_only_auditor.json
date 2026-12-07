@@ -1,0 +1,90 @@
+{
+ "title": "Read-only Auditor",
+ "description": "Can open, print and export the main business documents. Cannot create or change anything.",
+ "permissions": {
+  "Sales Invoice": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Purchase Invoice": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Payment Entry": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Journal Entry": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Sales Order": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Purchase Order": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Delivery Note": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Purchase Receipt": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Stock Entry": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Customer": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Supplier": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Item": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ]
+ }
+}

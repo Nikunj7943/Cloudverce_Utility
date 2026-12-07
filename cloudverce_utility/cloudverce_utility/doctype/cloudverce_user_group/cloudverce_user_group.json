@@ -7,23 +7,41 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "access_summary",
+  "section_details",
   "group_name",
-  "company",
-  "column_break_1",
-  "is_admin",
-  "column_break_vnaz",
-  "is_active",
   "group_description",
+  "column_break_1",
+  "is_active",
+  "is_admin",
+  "section_more",
+  "idle_timeout_minutes",
+  "column_break_vnaz",
+  "company",
+  "section_login",
+  "login_after",
+  "login_before",
+  "column_break_login",
+  "allowed_ips",
   "section_permissions",
   "permissions",
-  "permissions_html",
   "field_permissions",
-  "navigation_visibility_html",
   "navigation_visibility_json"
  ],
  "fields": [
   {
+   "fieldname": "access_summary",
+   "fieldtype": "HTML",
+   "label": "Access Summary"
+  },
+  {
+   "fieldname": "section_details",
+   "fieldtype": "Section Break",
+   "label": "Details"
+  },
+  {
    "bold": 1,
+   "description": "A short name people recognise, e.g. Sales Team, Store, Accounts.",
    "fieldname": "group_name",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -32,41 +50,95 @@
    "unique": 1
   },
   {
-   "fieldname": "company",
-   "fieldtype": "Link",
-   "in_list_view": 1,
-   "label": "Company",
-   "options": "Company",
-   "reqd": 1
+   "description": "What this group is for. Shown to admins only.",
+   "fieldname": "group_description",
+   "fieldtype": "Small Text",
+   "label": "Description"
   },
   {
    "fieldname": "column_break_1",
    "fieldtype": "Column Break"
   },
   {
-   "default": "0",
-   "fieldname": "is_admin",
-   "fieldtype": "Check",
-   "in_list_view": 1,
-   "label": "Is Admin"
-  },
-  {
    "default": "1",
+   "description": "Untick to block everyone in this group straight away, without removing them.",
    "fieldname": "is_active",
    "fieldtype": "Check",
    "in_list_view": 1,
-   "label": "Is Active"
+   "label": "Enabled"
   },
   {
-   "fieldname": "group_description",
+   "default": "0",
+   "description": "Full access to everything in scope, and can manage other groups in Access Studio. Give this to very few people.",
+   "fieldname": "is_admin",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Full Access (Admin)"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "section_more",
+   "fieldtype": "Section Break",
+   "label": "More Options"
+  },
+  {
+   "default": "0",
+   "description": "Sign this group's users out after this many minutes without activity. 0 = use the default from Cloudverce Utility Settings.",
+   "fieldname": "idle_timeout_minutes",
+   "fieldtype": "Int",
+   "label": "Auto Sign-out After (Minutes Idle)",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_vnaz",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Optional label. It does not restrict data; use User Permissions for that.",
+   "fieldname": "company",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Company",
+   "options": "Company"
+  },
+  {
+   "collapsible": 1,
+   "description": "Limit when and where this group's people can be signed in. Someone in several groups is allowed if any of their groups allows it. System Managers are never limited.",
+   "fieldname": "section_login",
+   "fieldtype": "Section Break",
+   "label": "Sign-in Hours & Location"
+  },
+  {
+   "default": "0",
+   "description": "Hour of the day (0-23) from which sign-in is allowed. 0 = from midnight.",
+   "fieldname": "login_after",
+   "fieldtype": "Int",
+   "label": "Allowed From (Hour)",
+   "non_negative": 1
+  },
+  {
+   "default": "0",
+   "description": "Hour of the day (1-24) at which access ends, e.g. 19 = until 7 PM. 0 = no end time. People already signed in are signed out at this hour.",
+   "fieldname": "login_before",
+   "fieldtype": "Int",
+   "label": "Allowed Until (Hour)",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "column_break_login",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Only allow these IP addresses, one per line or comma separated. A prefix such as 192.168.1. allows a whole range. Leave empty to allow any location.",
+   "fieldname": "allowed_ips",
    "fieldtype": "Small Text",
-   "hidden": 1,
-   "label": "Description"
+   "label": "Allowed IP Addresses"
   },
   {
    "fieldname": "section_permissions",
    "fieldtype": "Section Break",
-   "label": "Permissions Management"
+   "hidden": 1,
+   "label": "Stored Access"
   },
   {
    "fieldname": "permissions",
@@ -76,11 +148,6 @@
    "options": "Cloudverce User Group Permission"
   },
   {
-   "fieldname": "permissions_html",
-   "fieldtype": "HTML",
-   "label": "Permissions Matrix"
-  },
-  {
    "fieldname": "field_permissions",
    "fieldtype": "Table",
    "hidden": 1,
@@ -88,24 +155,15 @@
    "options": "Cloudverce User Group Field Permission"
   },
   {
-   "fieldname": "navigation_visibility_html",
-   "fieldtype": "HTML",
-   "label": "Navigation Visibility"
-  },
-  {
    "fieldname": "navigation_visibility_json",
    "fieldtype": "Long Text",
    "hidden": 1,
    "label": "Navigation Visibility Config"
-  },
-  {
-   "fieldname": "column_break_vnaz",
-   "fieldtype": "Column Break"
   }
  ],
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-05-13 17:21:11.583001",
+ "modified": "2026-12-07 14:00:00.000000",
  "modified_by": "Administrator",
  "module": "Cloudverce Utility",
  "name": "Cloudverce User Group",

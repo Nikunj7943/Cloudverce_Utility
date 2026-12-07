@@ -6,33 +6,71 @@
  "field_order": [
   "session_section",
   "enable_session_timer",
+  "default_idle_timeout_minutes",
+  "digest_section",
+  "enable_weekly_digest",
+  "digest_recipients",
   "scope_section",
   "scope_help",
   "included_apps",
   "included_modules",
-  "included_workspaces"
+  "included_workspaces",
+  "baseline_section",
+  "always_allowed_doctypes",
+  "employee_section",
+  "enable_employee_user_automation",
+  "employee_module_profile"
  ],
  "fields": [
   {
    "fieldname": "session_section",
    "fieldtype": "Section Break",
-   "label": "Session Timer"
+   "label": "Auto Sign-out"
   },
   {
    "default": "1",
+   "description": "Sign people out after they have been inactive for a while. A short warning appears in the last minute or two; nothing is shown before that.",
    "fieldname": "enable_session_timer",
    "fieldtype": "Check",
-   "label": "Enable Session Timer"
+   "label": "Enable Auto Sign-out"
+  },
+  {
+   "default": "0",
+   "depends_on": "enable_session_timer",
+   "description": "Used for groups that do not set their own time. 0 = only groups with their own time are signed out.",
+   "fieldname": "default_idle_timeout_minutes",
+   "fieldtype": "Int",
+   "label": "Default: Sign Out After (Minutes Idle)",
+   "non_negative": 1
+  },
+  {
+   "fieldname": "digest_section",
+   "fieldtype": "Section Break",
+   "label": "Weekly Access Digest"
+  },
+  {
+   "default": "0",
+   "fieldname": "enable_weekly_digest",
+   "fieldtype": "Check",
+   "label": "Send a Weekly Access Digest",
+   "description": "Every Monday, email a short summary: what changed in each group, who was added or removed, and which time-limited access ends in the coming week."
+  },
+  {
+   "depends_on": "enable_weekly_digest",
+   "fieldname": "digest_recipients",
+   "fieldtype": "Small Text",
+   "label": "Send To",
+   "description": "Email addresses, one per line. Leave empty to send to every System Manager."
   },
   {
    "fieldname": "scope_section",
    "fieldtype": "Section Break",
-   "label": "RBAC Scope"
+   "label": "Which Apps Appear in Access Studio"
   },
   {
    "fieldname": "scope_help",
    "fieldtype": "HTML",
-   "options": "<p class='text-muted'>A DocType is only manageable in a Cloudverce User Group's Permission Matrix if it actually has a shortcut in an included Workspace's sidebar -- add one with the \"+ Add DocType\" button on the Cloudverce User Group form (no need to open the Workspace Editor). Merely belonging to an installed app/module is NOT enough by itself. Every app, module and workspace below is included by default -- uncheck a row only if you want its workspaces excluded as a shortcut source. New apps/modules/workspaces are auto-added (checked) on every migrate.</p>"
+   "options": "<p class='text-muted'>Access Studio lists the document types that appear in the sidebars of the apps below. Everything is included by default; untick an app, module or sidebar to leave it out. Missing a document type? Use <b>+ Add document type</b> in Access Studio. New apps are added here automatically.</p>"
   },
   {
    "description": "Uncheck an app to exclude all of its Workspaces as a source of sidebar-shortcut DocTypes. Frappe itself is always excluded and never listed here.",
@@ -55,12 +93,45 @@
    "fieldtype": "Table",
    "label": "Workspace Sidebar",
    "options": "Cloudverce Utility Included Workspace"
+  },
+  {
+   "fieldname": "baseline_section",
+   "fieldtype": "Section Break",
+   "label": "Always-Allowed DocTypes",
+   "description": "Every active group always gets access to these DocTypes, on top of its Permission Matrix. Cloudverce User Group, User, File and Page are always included (User and Cloudverce User Group are limited to the user's own record for non-admin groups). Keep this list short: each entry is granted to every group."
+  },
+  {
+   "fieldname": "always_allowed_doctypes",
+   "fieldtype": "Table",
+   "label": "Additional Always-Allowed DocTypes",
+   "options": "Cloudverce Utility Allowed DocType"
+  },
+  {
+   "collapsible": 1,
+   "fieldname": "employee_section",
+   "fieldtype": "Section Break",
+   "label": "Employee Login Automation (Optional)"
+  },
+  {
+   "default": "0",
+   "depends_on": "",
+   "description": "Requires HRMS. Adds an 'Application Access' checkbox and a 'User Group' field to Employee. Ticking it creates (or re-enables) the Employee's User from Company Email, assigns the group, and emails a password-set link. Unticking it disables the User. The User is never deleted.",
+   "fieldname": "enable_employee_user_automation",
+   "fieldtype": "Check",
+   "label": "Enable Employee Login Automation"
+  },
+  {
+   "depends_on": "enable_employee_user_automation",
+   "fieldname": "employee_module_profile",
+   "fieldtype": "Link",
+   "label": "Module Profile for New Users",
+   "options": "Module Profile"
   }
  ],
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-07-10 09:11:59.634917",
+ "modified": "2026-12-07 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "Cloudverce Utility",
  "name": "Cloudverce Utility Settings",

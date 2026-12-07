@@ -9,6 +9,13 @@ def add_bootinfo(bootinfo):
 	bootinfo.cloudverce_admin_group = context["group_name"]
 	bootinfo.cloudverce_list_settings_doctypes = context["doctypes"]
 	bootinfo.cloudverce_enable_session_timer = _session_timer_enabled()
+	try:
+		from cloudverce_utility.access.session_policy import get_idle_timeout_seconds
+
+		bootinfo.cloudverce_idle_timeout_seconds = get_idle_timeout_seconds(frappe.session.user)
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "Cloudverce: idle timeout lookup failed")
+		bootinfo.cloudverce_idle_timeout_seconds = 0
 
 
 def _session_timer_enabled():
@@ -209,13 +216,16 @@ def on_user_update_clear_bootinfo(doc, method=None):
 
 
 def invalidate_group_bootinfo(group_name):
+	frappe.local._cvu_user_groups = {}
 	for user in _get_users_assigned_to_group(group_name):
 		clear_bootinfo_for_user(user)
 
 
 def clear_bootinfo_for_user(user):
+	frappe.local._cvu_user_groups = {}
 	if user:
 		frappe.cache.hdel("bootinfo", user)
+		frappe.cache.delete_value(f"cvu_login_policy:{user}")
 
 
 def _get_users_assigned_to_group(group_name):

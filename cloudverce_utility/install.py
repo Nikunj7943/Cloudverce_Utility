@@ -14,6 +14,18 @@ def after_migrate():
 	_purge_orphaned_permissions()
 	_ensure_role_profiles()
 	_ensure_baseline_permissions()
+	_sync_studio_page_access()
+
+
+def _sync_studio_page_access():
+	try:
+		from cloudverce_utility.cloudverce_utility.doctype.cloudverce_user_group.cloudverce_user_group import (
+			sync_studio_page_access,
+		)
+
+		sync_studio_page_access()
+	except Exception:
+		frappe.log_error(frappe.get_traceback(), "Failed to sync Access Studio page roles")
 
 
 def _ensure_settings():
@@ -85,7 +97,7 @@ def _ensure_role_profiles():
 
 
 def _ensure_baseline_permissions():
-	"""Converge every active Cloudverce User Group onto BASELINE_ALWAYS_GRANTED_DOCTYPES
+	"""Converge every active Cloudverce User Group onto get_baseline_doctypes()
 	on every migrate — covers new sites and baseline doctypes that didn't exist yet
 	at a group's last save, without needing a one-off patch."""
 	try:

@@ -1,7 +1,7 @@
 app_name = "cloudverce_utility"
 app_title = "Cloudverce Utility"
 app_publisher = "Nikunj Parmar"
-app_description = "Cloudverce Utility"
+app_description = "Group-based access control for Frappe & ERPNext: permission matrix, field rules, menu visibility, audit log and idle-session policy"
 app_email = "nikunj7943@gmail.com"
 app_license = "mit"
 
@@ -11,15 +11,17 @@ app_license = "mit"
 # required_apps = []
 
 # Each item in the list will be shown as an app in the apps page
-# add_to_apps_screen = [
-# 	{
-# 		"name": "cloudverce_utility",
-# 		"logo": "/assets/cloudverce_utility/logo.png",
-# 		"title": "Cloudverce Utility",
-# 		"route": "/cloudverce_utility",
-# 		"has_permission": "cloudverce_utility.api.permission.has_app_permission"
-# 	}
-# ]
+app_logo_url = "/assets/cloudverce_utility/images/logo.svg"
+
+add_to_apps_screen = [
+	{
+		"name": "cloudverce_utility",
+		"logo": "/assets/cloudverce_utility/images/logo.svg",
+		"title": "Access Studio",
+		"route": "/app/access-studio",
+		"has_permission": "cloudverce_utility.access.permissions.can_open_studio",
+	}
+]
 
 # Includes in <head>
 # ------------------
@@ -91,7 +93,11 @@ app_license = "mit"
 # Uninstallation
 # ------------
 
-# before_uninstall = "cloudverce_utility.uninstall.before_uninstall"
+before_uninstall = "cloudverce_utility.access.uninstall.before_uninstall"
+
+# Per-group sign-in hours and allowed IPs.
+on_login = "cloudverce_utility.access.login_policy.on_login"
+before_request = ["cloudverce_utility.access.login_policy.before_request"]
 # after_uninstall = "cloudverce_utility.uninstall.after_uninstall"
 
 # Integration Setup
@@ -148,6 +154,11 @@ app_license = "mit"
 
 # Scheduled Tasks
 # ---------------
+
+scheduler_events = {
+	"hourly": ["cloudverce_utility.access.temporary.expire_due"],
+	"cron": {"0 8 * * 1": ["cloudverce_utility.access.digest.send_weekly_digest"]},
+}
 
 # scheduler_events = {
 # 	"all": [
@@ -261,11 +272,8 @@ app_license = "mit"
 #  Cloudverce Utility — RBAC (Cloudverce User Group) + navigation visibility + session timer
 # ══════════════════════════════════════════════════════════════════════════════
 
-app_include_js = [
-	"/assets/cloudverce_utility/js/session_timer.js",
-	"/assets/cloudverce_utility/js/navigation_visibility.js",
-	"/assets/cloudverce_utility/js/list_settings.js",
-]
+# One hashed bundle (public/js/cloudverce_utility.bundle.js): cache-busted on every build.
+app_include_js = "cloudverce_utility.bundle.js"
 
 boot_session = [
 	"cloudverce_utility.access_control.add_bootinfo",
@@ -273,6 +281,11 @@ boot_session = [
 ]
 
 doc_events = {
+	"Employee": {
+		"before_save": "cloudverce_utility.employee_access.before_save",
+		"on_update": "cloudverce_utility.employee_access.on_update",
+		"on_trash": "cloudverce_utility.employee_access.on_trash",
+	},
 	"User": {
 		"on_update": "cloudverce_utility.access_control.on_user_update_clear_bootinfo",
 	},
@@ -309,9 +322,7 @@ override_whitelisted_methods = {
 	"frappe.desk.doctype.dashboard.dashboard.get_permitted_cards": "cloudverce_utility.navigation_visibility.get_permitted_cards",
 }
 
-fixtures = [
-	{"dt": "Server Script", "filters": [["module", "=", "Cloudverce Utility"]]},
-]
+# No fixtures: Employee login automation is opt-in code (cloudverce_utility.employee_access).
 
 after_install = "cloudverce_utility.install.after_install"
 after_migrate = "cloudverce_utility.install.after_migrate"

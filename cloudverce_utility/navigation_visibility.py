@@ -9,54 +9,69 @@ def add_navigation_visibility_bootinfo(bootinfo):
 	bootinfo.cloudverce_navigation_visibility = context
 
 
+def _hidden_labels(value):
+	config = frappe.parse_json(value) if value else {}
+	labels = (config or {}).get("hidden_labels") or (config or {}).get("hidden") or []
+	if isinstance(labels, str):
+		labels = [labels]
+	return {(label or "").strip() for label in labels if (label or "").strip()}
+
+
 def get_navigation_visibility_context(user=None):
+	"""A person in several groups sees an item if ANY of their groups shows it, the same
+	way Frappe combines role permissions. So an item is hidden only when every one of
+	their groups hides it."""
 	user = user or frappe.session.user
-	group_name = _get_user_group(user)
+	groups = get_user_groups(user)
+	if not groups:
+		return {"group_name": None, "groups": [], "hidden_labels": []}
 
-	if not group_name:
-		return {"group_name": None, "hidden_labels": []}
-
-	group = frappe.db.get_value(
-		"Cloudverce User Group",
-		group_name,
-		["name", "is_active", "navigation_visibility_json"],
-		as_dict=True,
-	)
-	if not group or not group.is_active:
-		return {"group_name": None, "hidden_labels": []}
-
-	config = frappe.parse_json(group.navigation_visibility_json) or {}
-	hidden_labels = config.get("hidden_labels") or config.get("hidden") or []
-	if isinstance(hidden_labels, str):
-		hidden_labels = [hidden_labels]
-
-	cleaned_hidden = []
-	seen = set()
-	for label in hidden_labels:
-		label = (label or "").strip()
-		if label and label not in seen:
-			cleaned_hidden.append(label)
-			seen.add(label)
+	if any(g.is_admin for g in groups):
+		hidden = set()
+	else:
+		hidden = set.intersection(*[_hidden_labels(g.navigation_visibility_json) for g in groups])
 
 	return {
-		"group_name": group.name,
-		"hidden_labels": cleaned_hidden,
+		"group_name": groups[0].name,
+		"groups": [g.name for g in groups],
+		"hidden_labels": sorted(hidden),
 	}
 
 
-def _get_user_group(user):
+def get_user_groups(user):
+	"""Active Cloudverce User Groups of `user` (empty for System Managers), cached per request."""
 	if not user or user == "Guest":
-		return None
+		return []
+	cache = getattr(frappe.local, "_cvu_user_groups", None)
+	if cache is None:
+		cache = frappe.local._cvu_user_groups = {}
+	if user in cache:
+		return cache[user]
 
-	if "System Manager" in frappe.get_roles(user):
-		return None
+	groups = []
+	if "System Manager" not in frappe.get_roles(user):
+		names = list(dict.fromkeys(_get_user_group_candidates(user)))
+		# Direct role assignment counts too (e.g. a group role ticked on the User form).
+		direct = frappe.get_all(
+			"Has Role", filters={"parent": user, "parenttype": "User"}, pluck="role"
+		)
+		names += [r for r in direct if r not in names]
+		if names:
+			groups = frappe.get_all(
+				"Cloudverce User Group",
+				filters={"name": ["in", names], "is_active": 1},
+				fields=["name", "is_admin", "navigation_visibility_json", "idle_timeout_minutes",
+					"login_after", "login_before", "allowed_ips"],
+				order_by="name asc",
+			)
+	cache[user] = groups
+	return groups
 
-	candidates = _get_user_group_candidates(user)
-	for group_name in candidates:
-		if frappe.db.exists("Cloudverce User Group", group_name):
-			return group_name
 
-	return None
+def _get_user_group(user):
+	"""First active group of the user. Kept for callers that only need one."""
+	groups = get_user_groups(user)
+	return groups[0].name if groups else None
 
 
 def _get_hidden_labels_for_user(user=None):
@@ -176,7 +191,7 @@ def get_permitted_cards(dashboard_name):
 
 # ── User doctype: non-admin groups restricted to their own record ──────────
 #
-# BASELINE_ALWAYS_GRANTED_DOCTYPES (cloudverce_user_group.py) grants every Cloudverce User
+# get_baseline_doctypes() (cloudverce_user_group.py) grants every Cloudverce User
 # Group role access to "User", but only with the reduced select/read/write columns for
 # non-admin (is_admin=0) groups via BASELINE_RESTRICTED_FOR_NON_ADMIN. That controls
 # which ACTIONS are allowed; these two hooks (wired in hooks.py) control WHICH ROWS —
@@ -189,10 +204,7 @@ def _user_is_group_admin(user):
 		return False
 	if "System Manager" in frappe.get_roles(user) or "Administrator" in frappe.get_roles(user):
 		return True
-	group_name = _get_user_group(user)
-	if not group_name:
-		return False
-	return bool(frappe.db.get_value("Cloudverce User Group", group_name, "is_admin"))
+	return any(g.is_admin for g in get_user_groups(user))
 
 
 def get_permission_query_conditions_user(user=None):
@@ -217,10 +229,10 @@ def get_permission_query_conditions_cloudverce_user_group(user=None):
 	user = user or frappe.session.user
 	if _user_is_group_admin(user):
 		return ""
-	group_name = _get_user_group(user)
-	if not group_name:
+	names = [g.name for g in get_user_groups(user)]
+	if not names:
 		return "1=0"
-	return f"`tabCloudverce User Group`.name = {frappe.db.escape(group_name)}"
+	return "`tabCloudverce User Group`.name in ({})".format(", ".join(frappe.db.escape(n) for n in names))
 
 
 def has_permission_cloudverce_user_group(doc, user=None, permission_type=None):
@@ -239,5 +251,4 @@ def has_permission_cloudverce_user_group(doc, user=None, permission_type=None):
 	if permission_type and permission_type != "read":
 		return False
 
-	group_name = _get_user_group(user)
-	return bool(group_name) and doc.name == group_name
+	return doc.name in {g.name for g in get_user_groups(user)}

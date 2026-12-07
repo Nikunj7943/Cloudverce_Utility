@@ -1,0 +1,130 @@
+{
+ "title": "Accountant",
+ "description": "Invoices, payments and journal entries end to end; read access to masters and stock it needs to look up.",
+ "permissions": {
+  "Sales Invoice": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "delete",
+   "submit",
+   "cancel",
+   "amend",
+   "print",
+   "email",
+   "report",
+   "export"
+  ],
+  "Purchase Invoice": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "delete",
+   "submit",
+   "cancel",
+   "amend",
+   "print",
+   "email",
+   "report",
+   "export"
+  ],
+  "Payment Entry": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "delete",
+   "submit",
+   "cancel",
+   "amend",
+   "print",
+   "email",
+   "report",
+   "export"
+  ],
+  "Journal Entry": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "delete",
+   "submit",
+   "cancel",
+   "amend",
+   "print",
+   "email",
+   "report",
+   "export"
+  ],
+  "Customer": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "print",
+   "email",
+   "report",
+   "export"
+  ],
+  "Supplier": [
+   "select",
+   "read",
+   "write",
+   "create",
+   "print",
+   "email",
+   "report",
+   "export"
+  ],
+  "Account": [
+   "select",
+   "read",
+   "report"
+  ],
+  "Cost Center": [
+   "select",
+   "read",
+   "report"
+  ],
+  "Mode of Payment": [
+   "select",
+   "read",
+   "report"
+  ],
+  "Item": [
+   "select",
+   "read",
+   "report"
+  ],
+  "Sales Order": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Purchase Order": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Delivery Note": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ],
+  "Purchase Receipt": [
+   "select",
+   "read",
+   "print",
+   "report",
+   "export"
+  ]
+ }
+}

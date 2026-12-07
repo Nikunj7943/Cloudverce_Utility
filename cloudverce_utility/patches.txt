@@ -5,3 +5,5 @@
 [post_model_sync]
 # Patches added in this section will be executed after doctypes are migrated
 cloudverce_utility.patches.migrate_excluded_apps_modules_to_included_tables
+cloudverce_utility.patches.v2_0.seed_legacy_always_allowed_doctypes
+cloudverce_utility.patches.v2_0.replace_employee_server_scripts
